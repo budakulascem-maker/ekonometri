@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="tr" data-hesap="tarayici">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ekonometri</title>
+  <link rel="stylesheet" href="yazi-tipleri.css">
+  <link rel="stylesheet" href="degiskenler.css">
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <div class="filigran" aria-hidden="true"><span>Ulaş Cem</span><span>Budak</span><span class="filigran-alt">startup builder and developer</span></div>
+  <header class="ust">
+    <span class="marka">Ekonometri</span>
+    <form class="komut" data-f="komut" autocomplete="off" role="search">
+      <label class="gizli" for="komut">Komut</label>
+      <span class="istem" aria-hidden="true">›</span>
+      <input id="komut" type="text" spellcheck="false" placeholder="Komut: ls wage c educ exper · series lw = log(wage) · smpl if wage>0">
+    </form>
+    <span class="dosya" id="dosya-adi"></span>
+  </header>
+  <p class="komut-ileti mono" id="komut-ileti" role="status" aria-live="polite"></p>
+  <p class="komut-ileti mono isci-durum" id="isci-durum" role="status" aria-live="polite" hidden></p>
+  <main class="calisma" id="icerik" tabindex="-1">
+    <aside class="wf" id="wf" aria-label="Workfile"></aside>
+    <section class="pencere" id="pencere" aria-label="Açık pencere"><p class="mono">Yükleniyor…</p></section>
+  </main>
+  <div id="diyalog-kok"></div>
+  <footer class="imza"><span>created by Ulaş Cem Budak</span><span class="imza-alt">startup builder and developer</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>

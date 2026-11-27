@@ -1,0 +1,123 @@
+/*
+ * Kagu tasarım değişkenleri. Bileşen stilleri (src/bilesen/*.module.css) renk, boşluk ve yazı
+ * boyutunu yalnız buradan alır; elle yazılmış piksel ya da renk src/stil/stil.test.ts'te yakalanır.
+ *
+ * Dil sitedeki ürün ekranlarıyla aynı (Kagu-Site sim/panel.css, css/site.css .t-*): beyaz kâğıt,
+ * siyah mürekkep, yoğun Barlow başlıklar, Inter metin, Plex Mono küçük bilgiler, ince çizgiler.
+ * Kırmızı yalnız duruş, gecikme ve hata; yeşil yalnız logodaki işaret.
+ * Gölge, parlama, renk geçişi, renkli kenar şeridi yok.
+ *
+ * Kırılma noktaları değişken olamaz (CSS media sorgusu var() okumaz); iki tane var ve her yerde aynı:
+ *   600px  telefon → geniş telefon / tablet (kenar boşluğu büyür)
+ *   900px  telefon düzeni → bilgisayar düzeni (sol menü)
+ * İçeriğin kendi genişliğine göre değişen parçalar (sayılar, iki sütunlu bölümler) kapsayıcı
+ * sorgusu kullanır (@container icerik).
+ */
+
+:root {
+  /* ---------- renk ---------- */
+  --renk-murekkep: #0b0b0b;
+  --renk-murekkep-2: #3f3f3f;
+  --renk-murekkep-3: #6b6b6b;
+  --renk-murekkep-basili: #2b2b2b;
+  --renk-cizgi: #e6e6e6;
+  --renk-cizgi-2: #d2d2d2;
+  --renk-kagit: #ffffff;
+  --renk-kagit-2: #f6f6f3;
+  --renk-kagit-ust: rgb(255 255 255 / 0.96);
+  --renk-perde: rgb(11 11 11 / 0.45);
+  --renk-ters: #ffffff;
+  --renk-ters-soluk: rgb(255 255 255 / 0.75);
+  --renk-isaret: #bfff3c;
+  --renk-kirmizi: #cf2a1b;
+  /* yazı seçimi: siyah yazıyla okunur (6,3:1), sitedekiyle aynı */
+  --renk-secim: #d97757;
+
+  /* ---------- yazı ---------- */
+  --yazi-govde: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --yazi-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  --yazi-dar: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+
+  /* ölçek: küçük bilgi → metin → girdi → başlıklar → sayılar */
+  --boyut-1: 12px;
+  --boyut-2: 13px;
+  --boyut-3: 15px;
+  --boyut-4: 17px;
+  --boyut-5: 20px;
+  --boyut-6: 26px;
+  --boyut-7: 40px;
+  --boyut-8: 52px;
+
+  --kalinlik-normal: 400;
+  --kalinlik-orta: 500;
+  --kalinlik-kalin: 600;
+
+  --satir-sik: 1;
+  --satir-baslik: 1.05;
+  --satir-kisa: 1.3;
+  --satir-govde: 1.5;
+
+  /* büyük harfli etiketlerin harf aralığı */
+  --aralik-etiket: 0.07em;
+  --aralik-mono: 0.02em;
+
+  /* ---------- boşluk (4-8-12-16-24-32-48-64) ---------- */
+  --bosluk-1: 4px;
+  --bosluk-2: 8px;
+  --bosluk-3: 12px;
+  --bosluk-4: 16px;
+  --bosluk-5: 24px;
+  --bosluk-6: 32px;
+  --bosluk-7: 48px;
+  --bosluk-8: 64px;
+
+  /* ---------- çizgi, yarıçap ---------- */
+  --cizgi: 1px;
+  --cizgi-kalin: 1.5px;
+  --halka: 2px;
+  --halka-aralik: 3px;
+  --yaricap-1: 8px;
+  --yaricap-2: 12px;
+
+  /* ---------- ölçüler ---------- */
+  /* parmakla dokunulan her şey en az bu kadar (WCAG 2.5.5, Apple HIG) */
+  --olcu-dokunma: 44px;
+  --olcu-dugme: 52px;
+  --olcu-dugme-buyuk: 60px;
+  --olcu-ust-cubuk: 52px;
+  --olcu-sekme: 56px;
+  --olcu-isaret: 7px;
+  --olcu-menu: 220px;
+  /* içerik sütunları: giriş formları, iş akışı, geniş ekranlar */
+  --olcu-dar: 440px;
+  --olcu-orta: 560px;
+  /* geniş ekranlar (panel, listeler) menüden sonraki bütün genişliği kullanır, üst sınır yok:
+     çok geniş ekranda sağda boş şerit kalmaz (tablo sütunları oranla genişler) */
+  --olcu-genis: none;
+  /* tablo sütunları ve ana ekran sayılarının en çok genişliği */
+  --olcu-sutun-kucuk: 96px;
+  --olcu-sutun-orta: 160px;
+  --olcu-sutun-buyuk: 240px;
+  --olcu-sayi: 240px;
+  --olcu-yazi-alani: 96px;
+
+  /* ---------- hareket ---------- */
+  --egri: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --sure: 180ms;
+  /* yükleme kısa sürerse iskelet hiç görünmesin (göz kırpması olmasın) */
+  --sure-iskelet-gecikme: 300ms;
+
+  /* ---------- kenar boşluğu (düzene göre değişir) ---------- */
+  --kenar: var(--bosluk-4);
+}
+
+@media (min-width: 600px) {
+  :root {
+    --kenar: var(--bosluk-5);
+  }
+}
+@media (min-width: 900px) {
+  :root {
+    --kenar: var(--bosluk-7);
+  }
+}
