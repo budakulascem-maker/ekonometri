@@ -313,7 +313,7 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         s = hesap.tahmin(dm, spec["y"], spec["x"], g.get("kovaryans") or "ols", nokta, sabit=spec["sabit"],
                          bg_gecikme=tam_sayi(g, "bg_gecikme", 2), arch_gecikme=tam_sayi(g, "arch_gecikme", 1),
                          reset_terim=tam_sayi(g, "reset_terim", 1), donusum=v["turetilen"],
-                         veri_turu=veri_turu_bul(v), etiket=etiket_sutunu(v, spec))
+                         veri_turu=veri_turu_bul(v), etiket=etiket_sutunu(v, spec), sabit_sira=spec["sabit_sira"])
         s = tahmin_ek(s, v)
         resid_yaz(v, dm, spec, s["seri"]["artik"])
         s.update({"spec": " ".join(spec["terimler"]), "komut": "ls " + " ".join(spec["terimler"]),
@@ -379,7 +379,7 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         if g.get("spec"):
             spec, dm, _ = denklem_hazirla(v, g)
             return (200, ekstra.wald(dm, spec["y"], spec["x"], g.get("kovaryans") or "ols",
-                                              g.get("kisit") or "", spec["sabit"]))
+                                              g.get("kisit") or "", spec["sabit"], spec["sabit_sira"]))
         return (200, ekstra.wald(analiz(v), g.get("y"), g.get("x") or [], g.get("kovaryans") or "ols",
                                           g.get("kisit") or ""))
     if yol == "/api/birimkok":

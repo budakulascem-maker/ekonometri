@@ -483,7 +483,8 @@ def _vif(X: np.ndarray, sabit: bool) -> list:
 def tahmin(df: pd.DataFrame, y: str, x: list[str], kovaryans: str = "ols",
            chow_nokta: int | None = None, sabit: bool = True,
            bg_gecikme: int = 2, arch_gecikme: int = 1, reset_terim: int = 1,
-           donusum: dict | None = None, veri_turu: str = "zaman", etiket: str | None = None) -> dict:
+           donusum: dict | None = None, veri_turu: str = "zaman", etiket: str | None = None,
+           sabit_sira: int = 0) -> dict:
     if veri_turu not in ("zaman", "kesit"):
         raise VeriHatasi("Veri türü zaman serisi ya da kesit olmalı.")
     if veri_turu == "kesit" and kovaryans == "nw":
@@ -548,6 +549,8 @@ def tahmin(df: pd.DataFrame, y: str, x: list[str], kovaryans: str = "ols",
             "alt": float(b[i] - kritik * se[i]), "ust": float(b[i] + kritik * se[i]),
             "kat_var": float(V[i, i]), "vif": vif_harita.get(ad), "vif_merkezsiz": float(vif_merkezsiz[i]),
         })
+    if sabit and 0 < sabit_sira:  # EViews: "y x1 x2 c" -> C tabloda son satır, C(i) numaraları spesifikasyon sırası
+        katsayilar.insert(min(sabit_sira, len(katsayilar) - 1), katsayilar.pop(0))
 
     testler = artik_testleri(yv, X, e, ssr, b, yhat, chow_nokta, m["etiketler"],
                              bg_gecikme, arch_gecikme, reset_terim, kesit=(veri_turu == "kesit"), adlar=adlar)

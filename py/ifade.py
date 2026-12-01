@@ -205,12 +205,13 @@ def spec_ayristir(df: pd.DataFrame, metin: str) -> dict:
         raise VeriHatasi("Bağımlı değişkenden sonra en az bir terim yaz. Örnek: wage c educ")
     if terimler[0].lower() == "c":
         raise VeriHatasi("İlk terim bağımlı değişken olmalı; c sabit terimdir.")
-    sabit, y, x, ekler, gorulen = False, None, [], {}, {}
+    sabit, sabit_sira, y, x, ekler, gorulen = False, 0, None, [], {}, {}
     for i, t in enumerate(terimler):
         if t.lower() == "c":
             if sabit:
                 raise VeriHatasi("c iki kez yazılmış.")
             sabit = True
+            sabit_sira = len(x)  # EViews: c spesifikasyondaki yerinde durur (C(i) numaraları buna göre)
             continue
         anahtar = t.replace(" ", "").lower()
         if anahtar in gorulen:
@@ -238,7 +239,7 @@ def spec_ayristir(df: pd.DataFrame, metin: str) -> dict:
             x.append(ad)
     if not x:
         raise VeriHatasi("En az bir açıklayıcı değişken yaz." if sabit else "Sabit (c) ya da en az bir açıklayıcı yaz.")
-    return {"y": y, "x": x, "sabit": sabit, "ekler": ekler, "terimler": terimler}
+    return {"y": y, "x": x, "sabit": sabit, "sabit_sira": sabit_sira, "ekler": ekler, "terimler": terimler}
 
 
 def ek_sutunlu(df: pd.DataFrame, spec: dict) -> pd.DataFrame:

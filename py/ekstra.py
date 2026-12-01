@@ -225,9 +225,14 @@ def kisit_ayristir(metin: str, k: int) -> list[tuple[str, _Dog]]:
     return sonuc
 
 
-def wald(df: pd.DataFrame, y: str, x: list[str], kovaryans: str, kisit_metni: str, sabit: bool = True) -> dict:
+def wald(df: pd.DataFrame, y: str, x: list[str], kovaryans: str, kisit_metni: str, sabit: bool = True,
+         sabit_sira: int = 0) -> dict:
     m = hesap.kur(df, y, x, kovaryans, sabit)
     k, b, V, df_res = m["k"], m["b"], m["V"], m["df_res"]
+    if sabit and 0 < sabit_sira:  # C(i) numaraları spesifikasyon sırasına göre (EViews)
+        s = min(sabit_sira, k - 1)
+        sira = list(range(1, s + 1)) + [0] + list(range(s + 1, k))
+        b, V = b[sira], V[np.ix_(sira, sira)]
     kisitlar = kisit_ayristir(kisit_metni, k)
     R = np.array([d.a for _, d in kisitlar])
     r = np.array([-d.c for _, d in kisitlar])

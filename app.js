@@ -688,7 +688,7 @@
   }
   function denklemDiyalogu(p) {
     const sec = durum.secim;
-    const spec = p ? p.spec : sec.length ? [sec[0], 'c', ...sec.slice(1)].join(' ') : '';
+    const spec = p ? p.spec : sec.length ? [...sec, 'c'].join(' ') : '';  // EViews Open as Equation: c sonda
     durum.diyalog = { tur: 'denklem', pencere: p ? p.id : null, spec, orneklem: p ? p.orneklem : durum.veri.orneklem_metin, kov: p ? p.kov : 'ols', hata: null };
     ciz();
   }
