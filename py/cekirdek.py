@@ -92,6 +92,15 @@ def wf_etiketler(v: dict, sutunlar: list | None = None) -> list[str]:
     return [str(i + 1) for i in range(len(df))]
 
 
+def etiket_sutunu(v: dict, spec: dict) -> str | None:
+    """Denklem çıktısındaki gözlem etiketi: workfile'ın dönem sütunu (modelde değilse). Yoksa hesap kendisi seçer."""
+    modelde = {spec["y"], *spec["x"]}
+    for c in hesap.veri_ozeti(v["df"], v["turetilen"])["sutunlar"]:
+        if c["rol"] == "donem" and c["ad"] not in v["turetilen"] and c["ad"] not in modelde:
+            return c["ad"]
+    return None
+
+
 def veri_turu_bul(v: dict, sutunlar: list | None = None) -> str:
     """Dönem sütunu varsa zaman serisi; örnek verinin üst bilgisi; yoksa kesit (EViews 'undated')."""
     if v.get("yapi"):
@@ -304,7 +313,7 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         s = hesap.tahmin(dm, spec["y"], spec["x"], g.get("kovaryans") or "ols", nokta, sabit=spec["sabit"],
                          bg_gecikme=tam_sayi(g, "bg_gecikme", 2), arch_gecikme=tam_sayi(g, "arch_gecikme", 1),
                          reset_terim=tam_sayi(g, "reset_terim", 1), donusum=v["turetilen"],
-                         veri_turu=veri_turu_bul(v))
+                         veri_turu=veri_turu_bul(v), etiket=etiket_sutunu(v, spec))
         s = tahmin_ek(s, v)
         resid_yaz(v, dm, spec, s["seri"]["artik"])
         s.update({"spec": " ".join(spec["terimler"]), "komut": "ls " + " ".join(spec["terimler"]),

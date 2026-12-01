@@ -191,6 +191,11 @@ def sutun_rolu(ad: str, seri: pd.Series, tur: str) -> str:
                 return "donem"
         if buyuk in _KIMLIK_ADLARI + _DONEM_ADLARI and _artan_tam_sayi(seri):
             return "kimlik"
+        # başlıksız ya da başka adlı yıl sütunu (ör. boş başlık -> Sutun1): ardışık yıllar 1800–2100
+        if _artan_tam_sayi(seri):
+            v = pd.to_numeric(seri, errors="coerce")
+            if len(v) >= 5 and v.min() >= 1800 and v.max() <= 2100 and (v.diff().dropna() == 1).all():
+                return "donem"
         return "degisken"
     dolu = seri.dropna().astype(str).str.strip()
     if len(dolu) and dolu.is_unique:
