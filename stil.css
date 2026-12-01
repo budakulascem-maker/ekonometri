@@ -509,7 +509,7 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
   color: color-mix(in srgb, var(--renk-murekkep) 4.5%, transparent);
 }
 .ust, .komut-ileti, main.calisma, .imza { position: relative; z-index: 1; }
-.ust { position: sticky; z-index: 5; }  /* kayan içeriğin üstünde kalsın */
+.ust { position: sticky; z-index: 5; background: var(--renk-kagit); }  /* kayan içeriğin üstünde, opak */
 .imza { position: fixed; }
 @media (max-width: 600px) { .imza { position: static; } }
 /* filigran kartların arkasında yarım kalmasın: çıktı kartları saydam zemin */
