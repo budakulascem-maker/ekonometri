@@ -747,6 +747,14 @@
 
   // ================================================================ olaylar (tek yerden)
   const eylemler = {
+    'ana-sayfa': (el, e) => {
+      e.preventDefault();
+      if (durum.veri && !window.confirm('Ana sayfaya dönersen açık veri ve pencereler kapanır. Devam edilsin mi?')) return;
+      Object.assign(durum, { veri: null, secim: [], pencereler: [], aktif: null, diyalog: null, veriHata: null });
+      ileti(null);
+      try { sessionStorage.removeItem('ekonometri8'); } catch (er) { /* yok say */ }
+      ciz(); window.scrollTo(0, 0);
+    },
     'dy-veri': () => { durum.veriHata = null; durum.diyalog = { tur: 'veri' }; ciz(); },
     'dy-denklem': () => denklemDiyalogu(null),
     'dy-estimate': () => denklemDiyalogu(aktifPencere()),
