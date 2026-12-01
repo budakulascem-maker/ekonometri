@@ -77,7 +77,7 @@
     try {
       sessionStorage.setItem('ekonometri8', JSON.stringify({
         veri_id: durum.veri && durum.veri.veri_id, secim: durum.secim, aktif: durum.aktif, sayac: durum.sayac,
-        pencereler: durum.pencereler.map((p) => ({ id: p.id, tur: p.tur, ad: p.ad, spec: p.spec, kov: p.kov, orneklem: p.orneklem, ayar: p.ayar, chow: p.chow, gorunum: p.gorunum, het: p.het, adlar: p.adlar, waldMetin: p.wald && p.wald.metin, kok: p.kok && { test: p.kok.test, derece: p.kok.derece, reg: p.kok.reg } })),
+        pencereler: durum.pencereler.map((p) => ({ id: p.id, tur: p.tur, ad: p.ad, spec: p.spec, yontem: p.yontem, araclar: p.araclar, aracSabit: p.aracSabit, kov: p.kov, orneklem: p.orneklem, ayar: p.ayar, chow: p.chow, gorunum: p.gorunum, het: p.het, adlar: p.adlar, waldMetin: p.wald && p.wald.metin, kok: p.kok && { test: p.kok.test, derece: p.kok.derece, reg: p.kok.reg } })),
       }));
     } catch (e) { /* tarayıcı izin vermiyorsa oturum tutulmaz */ }
   }
@@ -111,7 +111,7 @@
   function yeniPencere(tur, o) {
     durum.sayac += 1;
     const p = { id: 'p' + durum.sayac, tur, ad: (o && o.ad) || 'UNTITLED', gorunum: (o && o.gorunum) || null };
-    if (tur === 'denklem') Object.assign(p, { spec: o.spec, kov: o.kov || 'ols', orneklem: o.orneklem || '', ayar: Object.assign({ bg: 2, arch: 1, reset: 1 }, o.ayar || {}), chow: o.chow === undefined ? null : o.chow, het: o.het || 'bpg', gorunum: p.gorunum || 'cikti', sonuc: null, halka: null, wald: { metin: '', sonuc: null, hata: null } });
+    if (tur === 'denklem') Object.assign(p, { spec: o.spec, yontem: o.yontem || 'ls', araclar: o.araclar || '', aracSabit: o.aracSabit !== false, kov: o.kov || 'ols', orneklem: o.orneklem || '', ayar: Object.assign({ bg: 2, arch: 1, reset: 1 }, o.ayar || {}), chow: o.chow === undefined ? null : o.chow, het: o.het || 'bpg', gorunum: p.gorunum || 'cikti', sonuc: null, halka: null, wald: { metin: '', sonuc: null, hata: null } });
     if (tur === 'seri' || tur === 'grup') Object.assign(p, { adlar: o.adlar, veri: null, gorunum: p.gorunum || (tur === 'seri' ? 'tablo' : 'tablo'), kok: { test: 'adf', derece: 0, reg: 'c', sonuc: null, hata: null } });
     return p;
   }
@@ -225,21 +225,26 @@
     { grup: 'Coefficient Diagnostics' },
     { k: 'wald', ad: 'Wald Test' },
     { k: 'ga', ad: 'Confidence Intervals' },
-    { k: 'vif', ad: 'Variance Inflation Factors' },
+    { k: 'vif', ad: 'Variance Inflation Factors', ls: true },
     { grup: 'Residual Diagnostics' },
     { k: 'korelo', ad: 'Correlogram – Q-statistics', zaman: true },
     { k: 'normal', ad: 'Histogram – Normality Test' },
-    { k: 'bg', ad: 'Serial Correlation LM Test', zaman: true },
-    { k: 'het', ad: 'Heteroskedasticity Tests' },
+    { k: 'bg', ad: 'Serial Correlation LM Test', zaman: true, ls: true },
+    { k: 'het', ad: 'Heteroskedasticity Tests', ls: true },
     { grup: 'Stability Diagnostics' },
-    { k: 'chow', ad: 'Chow Breakpoint Test', zaman: true },
-    { k: 'reset', ad: 'Ramsey RESET Test' },
+    { k: 'chow', ad: 'Chow Breakpoint Test', zaman: true, ls: true },
+    { k: 'reset', ad: 'Ramsey RESET Test', ls: true },
   ];
+  // yöntemde bulunan görünümler (TSLS'te OLS'ye özgü testler yok); boş kalan grup başlıkları düşer
+  function gorunumListesi(s) {
+    const g = GORUNUMLER.filter((x) => x.grup || !(x.ls && s.yontem === 'tsls'));  // LS'te s.yontem görünen ad ("En küçük kareler")
+    return g.filter((x, i) => !x.grup || (g[i + 1] && !g[i + 1].grup));
+  }
   function denklemPenceresi(p) {
     const s = p.sonuc;
     if (!s) return `<p class="mono">${p.bekle ? 'Tahmin ediliyor…' : esc(p.hata || '')}</p>`;
     const kesit = s.veri_turu === 'kesit';
-    const liste = GORUNUMLER.map((g) => g.grup ? `<li class="gor-grup">${esc(g.grup)}</li>`
+    const liste = gorunumListesi(s).map((g) => g.grup ? `<li class="gor-grup">${esc(g.grup)}</li>`
       : `<li><button type="button" class="gor${p.gorunum === g.k ? ' etkin' : ''}${g.zaman && kesit ? ' soluk' : ''}" data-e="gor" data-k="${g.k}"${p.gorunum === g.k ? ' aria-current="true"' : ''}>${esc(g.ad)}</button></li>`).join('');
     return `<div class="pen-bas"><div><p class="ust-yazi">Equation: ${esc(p.ad)} · Workfile: ${esc(evAd(s.veri_adi.replace(/\.(xlsx|xlsm|csv)$/i, '')))}</p>
         <h1 class="pen-baslik">${esc(s.komut.toUpperCase())}</h1></div>
@@ -281,11 +286,34 @@
     return alt;
   }
   function tahminCiktisi(s) {
+    if (s.yontem === 'tsls') return tslsCiktisi(s);
     const ust = evUstSatirlari(s, evAd(s.bagimli), s.gozlem);
     if (s.kovaryans === 'nw') ust.push(`HAC standard errors & covariance (Bartlett kernel, Newey-West fixed bandwidth = ${(s.nw_bant + 1).toFixed(4)})`);
     if (s.kovaryans === 'white') ust.push('White-Hinkley (HC1) heteroskedasticity consistent standard errors and covariance');
     const alt = evAltSatirlari(s.ozet);
     return evKart('Estimation Output', [{ ust }, { kat: evKatSatirlari(s.katsayilar) }, { iki: s.sabit === false ? alt.filter((r) => !/^(F-statistic|Prob\(F)/.test(r[0])) : alt }]);
+  }
+  // TSLS (Users Guide II s. 92): başlıkta araç listesi, altta Second-Stage SSR, Instrument rank, J-statistic
+  function tslsCiktisi(s) {
+    const ust = evUstSatirlari(s, evAd(s.bagimli), s.gozlem);
+    ust[1] = 'Method: Two-Stage Least Squares';
+    if (s.kovaryans === 'white') ust.push('White heteroskedasticity-consistent standard errors & covariance');
+    if (s.kovaryans === 'nw') ust.push(`HAC standard errors & covariance (Bartlett kernel, Newey-West fixed bandwidth = ${(s.nw_bant + 1).toFixed(4)})`);
+    ust.push(`Instrument specification: ${evAd(s.arac_metin)}`);
+    if (s.sabit_eklendi) ust.push('Constant added to instrument list');
+    const o = s.ozet;
+    const alt = [
+      ['R-squared', fEv(o.r2), 'Mean dependent var', fEv(o.ort_y)],
+      ['Adjusted R-squared', fEv(o.r2_duz), 'S.D. dependent var', fEv(o.sd_y)],
+      ['S.E. of regression', fEv(o.ser), 'Sum squared resid', fEv(o.ssr)],
+    ];
+    if (o.f !== null && o.f !== undefined) {
+      alt.push(['F-statistic', fEv(o.f), 'Durbin-Watson stat', fEv(o.dw)]);
+      alt.push(['Prob(F-statistic)', fEv(o.f_p, 6), 'Second-Stage SSR', fEv(o.ssr2)]);
+    } else alt.push(['Durbin-Watson stat', fEv(o.dw), 'Second-Stage SSR', fEv(o.ssr2)]);
+    alt.push(['Instrument rank', String(o.arac_rank), 'J-statistic', fEv(o.j)]);
+    alt.push(['Prob(J-statistic)', o.j_p === null || o.j_p === undefined ? 'NA' : fEv(o.j_p, 6), '', '']);
+    return evKart('Estimation Output', [{ ust }, { kat: evKatSatirlari(s.katsayilar) }, { iki: alt }]);
   }
   function temsilKarti(s) {
     const y = evAd(s.bagimli), adlar = s.katsayilar.map((k) => evAd(k.ad));
@@ -391,7 +419,7 @@
   const sec = (ad, d, k, n, onc, en) => `<div class="alan gor-alan"><label for="g-${k}">${ad}</label><select id="g-${k}" data-d="${d}" data-k="${k}">${Array.from({ length: n - (en || 1) + 1 }, (_, i) => i + (en || 1)).map((v) => `<option${v === onc ? ' selected' : ''}>${v}</option>`).join('')}</select></div>`;
   function gorunumHtml(p) {
     const s = p.sonuc, kesit = s.veri_turu === 'kesit';
-    const g = GORUNUMLER.find((x) => x.k === p.gorunum) || GORUNUMLER[1];
+    const g = gorunumListesi(s).find((x) => x.k === p.gorunum) || GORUNUMLER[1];
     if (g.zaman && kesit) return `<div class="bos"><h2>${esc(g.ad)}</h2><p>Bu workfile kesit veri (sıra anlamsız): ${esc(g.ad)} gözlem sırasına dayandığı için hesaplanmaz.</p></div>`;
     switch (g.k) {
       case 'temsil': return temsilKarti(s);
@@ -514,7 +542,7 @@
     const merkez = secili && sayi[secili] > 0 ? `<b>${sayi[secili]}</b><span>${GRUP[secili].ad}</span>` : `<b>${h.toplam}</b><span>test</span>`;
     return `${kararSatiri(s)}<div class="saglik"><div class="sekil${secili && sayi[secili] > 0 ? ' secimli' : ''}"><svg viewBox="0 0 200 200" role="group" aria-label="Test sonuçları halkası"><circle class="zemin" cx="100" cy="100" r="76"/>${yaylar}</svg>
       <div class="orta">${merkez}</div></div><ul class="testler">${satirlar}</ul></div>
-      <div class="lejant">${lejant}</div>${ozet || '<p class="mono halka-ipucu">Dilime ya da etikete dokun: o gruptaki testler ve ne yapman gerektiği yazar. Teste dokununca tablosu açılır.</p>'}`;
+      <div class="lejant">${lejant}</div>${s.yontem === 'tsls' ? '<p class="mono">TSLS: seri korelasyon, değişen varyans ve RESET testleri EViews’te de bu yöntem için yok; burada yalnız artıkların normalliği var.</p>' : ''}${ozet || '<p class="mono halka-ipucu">Dilime ya da etikete dokun: o gruptaki testler ve ne yapman gerektiği yazar. Teste dokununca tablosu açılır.</p>'}`;
   }
 
   // ================================================================ Series / Group / Coef
@@ -604,8 +632,12 @@
         <div class="alan"><label for="dy-spec">Equation specification</label>
           <textarea id="dy-spec" rows="3" spellcheck="false">${esc(d.spec)}</textarea>
           <p class="mono">Bağımlı değişken, ardından c ve açıklayıcılar. Örnek: log(wage) c educ exper exper^2</p></div>
-        <div class="dy-iki"><div class="alan"><label for="dy-yontem">Method</label><select id="dy-yontem" disabled><option>LS - Least Squares (NLS and ARMA)</option></select></div>
+        <div class="dy-iki"><div class="alan"><label for="dy-yontem">Method</label><select id="dy-yontem" data-d="dy-yontem"><option value="ls"${d.yontem !== 'tsls' ? ' selected' : ''}>LS - Least Squares (NLS and ARMA)</option><option value="tsls"${d.yontem === 'tsls' ? ' selected' : ''}>TSLS - Two-Stage Least Squares (TSNLS and ARMA)</option></select></div>
           <div class="alan"><label for="dy-orneklem">Sample</label><input type="text" id="dy-orneklem" value="${esc(d.orneklem)}" spellcheck="false"></div></div>
+        ${d.yontem === 'tsls' ? `<div class="alan"><label for="dy-arac">Instrument list</label>
+          <textarea id="dy-arac" rows="2" spellcheck="false">${esc(d.araclar || '')}</textarea>
+          <label class="secenek"><input type="checkbox" id="dy-arac-sabit"${d.aracSabit !== false ? ' checked' : ''}><span><b>Include a constant</b></span></label>
+          <p class="mono">Dışsal açıklayıcılar ve dışlanmış araçlar. Örnek (Mroz): exper exper^2 mothereduc fathereduc</p></div>` : ''}
         <fieldset class="alan dy-kov"><legend>Options · Coefficient covariance matrix</legend><div class="secenekler yatay">${kov.map(([v, a]) => `<label class="secenek"><input type="radio" name="dy-kov" value="${v}"${d.kov === v ? ' checked' : ''}${kesit && v === 'nw' ? ' disabled' : ''}><span><b>${a}</b></span></label>`).join('')}</div>
           ${kesit ? '<p class="mono">Kesit veri: HAC (Newey-West) zaman serisi içindir.</p>' : ''}</fieldset>
         ${d.hata ? `<p class="hata" role="alert">${esc(d.hata)}</p>` : ''}
@@ -663,8 +695,9 @@
     if (!/\.(xlsx|xlsm|csv)$/i.test(d.name)) { durum.veriHata = 'Yalnız .xlsx ve .csv dosyaları açılır.'; return ciz(); }
     veriYukle('/api/veri', { method: 'POST', body: d, headers: { 'X-Dosya-Adi': encodeURIComponent(d.name) } });
   }
+  const yontemAlanlari = (p) => (p.yontem === 'tsls' ? { yontem: 'tsls', araclar: p.araclar, arac_sabit: p.aracSabit !== false } : { yontem: 'ls' });
   async function denklemCalistir(p) {
-    const g = { veri_id: durum.veri.veri_id, spec: p.spec, kovaryans: p.kov, orneklem: p.orneklem || '', bg_gecikme: p.ayar.bg, arch_gecikme: p.ayar.arch, reset_terim: p.ayar.reset };
+    const g = { veri_id: durum.veri.veri_id, spec: p.spec, kovaryans: p.kov, orneklem: p.orneklem || '', bg_gecikme: p.ayar.bg, arch_gecikme: p.ayar.arch, reset_terim: p.ayar.reset, ...yontemAlanlari(p) };
     if (p.chow !== null) g.chow_nokta = p.chow;
     const s = await yolla('/api/denklem', g);
     veriyiTazele(s.veri); delete s.veri;
@@ -682,14 +715,15 @@
   }
   async function waldCalistir(p, sessiz) {
     try {
-      p.wald.sonuc = await yolla('/api/wald', { veri_id: durum.veri.veri_id, spec: p.spec, kovaryans: p.kov, orneklem: p.orneklem, kisit: p.wald.metin });
+      p.wald.sonuc = await yolla('/api/wald', { veri_id: durum.veri.veri_id, spec: p.spec, kovaryans: p.kov, orneklem: p.orneklem, kisit: p.wald.metin, ...yontemAlanlari(p) });
       p.wald.hata = null;
     } catch (e) { p.wald.sonuc = null; if (!sessiz) p.wald.hata = e.message; }
   }
   function denklemDiyalogu(p) {
     const sec = durum.secim;
     const spec = p ? p.spec : sec.length ? [...sec, 'c'].join(' ') : '';  // EViews Open as Equation: c sonda
-    durum.diyalog = { tur: 'denklem', pencere: p ? p.id : null, spec, orneklem: p ? p.orneklem : durum.veri.orneklem_metin, kov: p ? p.kov : 'ols', hata: null };
+    durum.diyalog = { tur: 'denklem', pencere: p ? p.id : null, spec, orneklem: p ? p.orneklem : durum.veri.orneklem_metin, kov: p ? p.kov : 'ols',
+      yontem: p ? p.yontem : 'ls', araclar: p ? p.araclar : '', aracSabit: p ? p.aracSabit : true, hata: null };
     ciz();
   }
   async function denklemAc(o, komuttan) {
@@ -717,7 +751,7 @@
   }
 
   // ---------------------------------------------------------------- komut satırı
-  const KOMUTLAR = 'Desteklenen komutlar: ls, equation ad.ls, series / genr, smpl, show, delete.';
+  const KOMUTLAR = 'Desteklenen komutlar: ls, tsls (… @ araçlar), equation ad.ls, series / genr, smpl, show, delete.';
   async function komutCalistir(ham) {
     const m = ham.trim();
     if (!m) return;
@@ -729,6 +763,11 @@
     try {
       if ((r = m.match(/^ls\s+(.+)$/i))) await denklemAc({ spec: r[1] }, true);
       else if ((r = m.match(/^equation\s+([A-Za-z_]\w{0,23})\s*\.\s*ls\s+(.+)$/i))) await denklemAc({ ad: evAd(r[1]), spec: r[2] }, true);
+      else if ((r = m.match(/^(?:equation\s+([A-Za-z_]\w{0,23})\s*\.\s*)?tsls\s+(.+)$/i))) {
+        const [sp, ar] = r[2].split('@');
+        if (ar === undefined || !ar.trim()) throw new Error('TSLS için araç listesi @ işaretinden sonra yazılır. Örnek: tsls log(wage) c educ exper @ exper mothereduc fathereduc');
+        await denklemAc({ ad: r[1] ? evAd(r[1]) : undefined, spec: sp.trim(), yontem: 'tsls', araclar: ar.trim() }, true);
+      }
       else if ((r = m.match(/^(?:series|genr)\s+([^=\s]+)\s*=\s*(.+)$/i))) await seriUret(r[1], r[2]);
       else if ((r = m.match(/^smpl(?:\s+(.*))?$/i))) await orneklemAyarla((r[1] || '@all').trim());
       else if ((r = m.match(/^show\s+(.+)$/i))) {
@@ -836,6 +875,12 @@
     if (d === 'ayar') yenidenTahmin(p, () => { p.ayar[el.dataset.k] = Number(el.value); });
     else if (d === 'chow') yenidenTahmin(p, () => { p.chow = Number(el.value); });
     else if (d === 'het') { p.het = el.value; ciz(); }
+    else if (d === 'dy-yontem') {  // Equation Estimation: yöntem değişince yazılanları koru, alanları yeniden çiz
+      const dy = durum.diyalog;
+      dy.spec = $('dy-spec').value; dy.orneklem = $('dy-orneklem').value; dy.yontem = el.value;
+      dy.kov = (document.querySelector('input[name=dy-kov]:checked') || {}).value || dy.kov;
+      ciz(); const a = $('dy-arac'); if (a) a.focus();
+    }
     else if (d === 'kok') { p.kok[el.dataset.k] = el.dataset.k === 'derece' ? Number(el.value) : el.value; if (p.kok.test === 'kpss' && p.kok.reg === 'n') p.kok.reg = 'c'; p.kok.sonuc = null; ciz(); }
     else if (d === 'sayfa') {
       if (durum.pencereler.length && !window.confirm('Sayfayı değiştirirsen açık pencereler ve ürettiğin seriler kapanır. Devam?')) { el.value = durum.veri.sayfa; return; }
@@ -853,17 +898,19 @@
     if (t === 'komut') return komutCalistir($('komut').value);
     const d = durum.diyalog, p = aktifPencere();
     if (t === 'denklem') {
-      d.spec = $('dy-spec').value; d.orneklem = $('dy-orneklem').value;
+      d.spec = $('dy-spec').value; d.orneklem = $('dy-orneklem').value; d.yontem = $('dy-yontem').value;
+      if ($('dy-arac')) { d.araclar = $('dy-arac').value; d.aracSabit = $('dy-arac-sabit').checked; }
       d.kov = (form.querySelector('input[name=dy-kov]:checked') || {}).value || 'ols';
+      const ek = { yontem: d.yontem, araclar: d.araclar || '', aracSabit: d.aracSabit !== false };
       d.bekle = true; d.hata = null; ciz();
       try {
         if (d.pencere) {
           const q = durum.pencereler.find((x) => x.id === d.pencere);
-          const yeni = Object.assign(yeniPencere('denklem', { ad: q.ad, spec: d.spec, kov: d.kov, orneklem: d.orneklem, ayar: q.ayar, het: q.het, gorunum: q.gorunum }), { id: q.id });
+          const yeni = Object.assign(yeniPencere('denklem', { ad: q.ad, spec: d.spec, kov: d.kov, orneklem: d.orneklem, ayar: q.ayar, het: q.het, gorunum: q.gorunum, ...ek }), { id: q.id });
           await denklemCalistir(yeni);
           durum.pencereler[durum.pencereler.indexOf(q)] = yeni; durum.aktif = yeni.id;
           ileti(`Yeniden tahmin edildi: ${yeni.sonuc.komut}`);
-        } else await denklemAc({ spec: d.spec, kov: d.kov, orneklem: d.orneklem });
+        } else await denklemAc({ spec: d.spec, kov: d.kov, orneklem: d.orneklem, ...ek });
         durum.diyalog = null;
       } catch (er) { d.hata = er.message; d.bekle = false; }
       return ciz();

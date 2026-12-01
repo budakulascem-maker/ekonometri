@@ -219,20 +219,7 @@ def spec_ayristir(df: pd.DataFrame, metin: str) -> dict:
         gorulen[anahtar] = True
         if re.fullmatch(r"ar\(\d+\)|ma\(\d+\)|sar\(\d+\)|sma\(\d+\)", anahtar):
             raise VeriHatasi(f"Bu yazım desteklenmiyor: {t}.")
-        c = _sutun_bul(df, t)
-        adlar = set()
-        if c is not None:
-            ad = c
-            adlar.add(c)
-        else:
-            if _AD.fullmatch(t):
-                raise VeriHatasi(f"{t.upper()} adında seri yok.")
-            seri = ifade_hesapla(df, t, adlar)
-            ad = t.replace(" ", "").upper()
-            ekler[ad] = seri
-        for a in adlar:
-            if sutun_rolu(a, df[a], "sayı") == "kimlik":
-                raise VeriHatasi(f"{a} gözlem numarası, modele girmez.")
+        ad = _terim_coz(df, t, ekler)
         if i == 0:
             y = ad
         else:
@@ -240,6 +227,46 @@ def spec_ayristir(df: pd.DataFrame, metin: str) -> dict:
     if not x:
         raise VeriHatasi("En az bir açıklayıcı değişken yaz." if sabit else "Sabit (c) ya da en az bir açıklayıcı yaz.")
     return {"y": y, "x": x, "sabit": sabit, "sabit_sira": sabit_sira, "ekler": ekler, "terimler": terimler}
+
+
+def _terim_coz(df: pd.DataFrame, t: str, ekler: dict) -> str:
+    """Bir terimi seri adına çevirir: var olan sütun ya da ifade (ifade ise ekler'e hesaplanmış seri girer)."""
+    c = _sutun_bul(df, t)
+    adlar = set()
+    if c is not None:
+        ad = c
+        adlar.add(c)
+    else:
+        if _AD.fullmatch(t):
+            raise VeriHatasi(f"{t.upper()} adında seri yok.")
+        seri = ifade_hesapla(df, t, adlar)
+        ad = t.replace(" ", "").upper()
+        ekler[ad] = seri
+    for a in adlar:
+        if sutun_rolu(a, df[a], "sayı") == "kimlik":
+            raise VeriHatasi(f"{a} gözlem numarası, modele girmez.")
+    return ad
+
+
+def arac_ayristir(df: pd.DataFrame, metin: str) -> dict:
+    """TSLS araç listesi (EViews 'Instrument list'): boşlukla ayrılmış seri ya da ifade; c sabit demektir."""
+    metin = (metin or "").strip()
+    if not metin:
+        raise VeriHatasi("Araç değişken listesi boş. Örnek: exper exper^2 motheduc fatheduc")
+    if len(metin) > 600:
+        raise VeriHatasi("Araç listesi çok uzun.")
+    _parantez_denetle(metin)
+    sabit, adlar, ekler, gorulen = False, [], {}, set()
+    for t in terimlere_bol(metin):
+        if t.lower() == "c":
+            sabit = True
+            continue
+        anahtar = t.replace(" ", "").lower()
+        if anahtar in gorulen:
+            raise VeriHatasi(f"Araç listesinde {t} iki kez yazılmış.")
+        gorulen.add(anahtar)
+        adlar.append(_terim_coz(df, t, ekler))
+    return {"adlar": adlar, "sabit": sabit, "ekler": ekler, "metin": " ".join(terimlere_bol(metin))}
 
 
 def ek_sutunlu(df: pd.DataFrame, spec: dict) -> pd.DataFrame:

@@ -18,6 +18,7 @@ import pandas as pd
 
 import ekstra
 import ifade
+import yontemler
 import hesap
 
 KLASOR = os.path.dirname(os.path.abspath(__file__))
@@ -148,6 +149,10 @@ def tahmin_ek(s: dict, v: dict) -> dict:
 def denklem_hazirla(v: dict, g: dict):
     """EViews spesifikasyonu -> (spec, örneklemdeki df, örneklem metni). İfadeler bütün veride hesaplanır."""
     spec = ifade.spec_ayristir(v["df"], g.get("spec"))
+    spec["arac"] = None
+    if (g.get("yontem") or "ls") == "tsls":
+        spec["arac"] = ifade.arac_ayristir(v["df"], g.get("araclar"))
+        spec["ekler"] = {**spec["ekler"], **spec["arac"]["ekler"]}
     d = ifade.ek_sutunlu(v["df"], spec)
     metin = (g.get("orneklem") or "").strip()
     if metin:
@@ -164,12 +169,23 @@ def denklem_hazirla(v: dict, g: dict):
     return spec, (d if maske is None else d[maske]), duz
 
 
+def tsls_calistir(v: dict, g: dict, spec: dict, dm):
+    a = spec["arac"]
+    z_sabit = a["sabit"] or bool(g.get("arac_sabit", True))
+    et = pd.Series(wf_etiketler(v), index=v["df"].index).loc[dm.index].tolist()
+    s = yontemler.tsls(dm, spec["y"], spec["x"], a["adlar"], spec["sabit"], spec["sabit_sira"], z_sabit,
+                       g.get("kovaryans") or "ols", veri_turu_bul(v), et)
+    s["arac_metin"], s["sabit_eklendi"] = a["metin"], z_sabit and not a["sabit"]
+    return s
+
+
 def resid_yaz(v: dict, dm, spec: dict, artik: list) -> None:
     """EViews gibi: her tahmin workfile'daki resid serisini günceller (kullanılan gözlemler dışı NA)."""
     df = v["df"]
     if "resid" in df.columns and "resid" not in v["turetilen"]:
         return
-    kul = dm[[spec["y"]] + spec["x"]].apply(pd.to_numeric, errors="coerce").notna().all(axis=1)
+    ek = spec["arac"]["adlar"] if spec.get("arac") else []
+    kul = dm[list(dict.fromkeys([spec["y"]] + spec["x"] + ek))].apply(pd.to_numeric, errors="coerce").notna().all(axis=1)
     idx = dm.index[kul.to_numpy()]
     if len(idx) != len(artik):
         return
@@ -309,7 +325,19 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         nokta = g.get("chow_nokta")
         if nokta is not None and (not isinstance(nokta, int) or isinstance(nokta, bool)):
             raise hesap.VeriHatasi("Kırılma noktası bir gözlem sırası olmalı.")
+        yontem = g.get("yontem") or "ls"
+        if yontem not in ("ls", "tsls"):
+            raise hesap.VeriHatasi("Tahmin yöntemi tanınmadı.")
         spec, dm, duz = denklem_hazirla(v, g)
+        if yontem == "tsls":
+            s = tsls_calistir(v, g, spec, dm)
+            s.pop("_bv")
+            s = tahmin_ek(s, v)
+            resid_yaz(v, dm, spec, s["seri"]["artik"])
+            s.update({"spec": " ".join(spec["terimler"]), "sabit": spec["sabit"], "orneklem_metin": duz,
+                      "komut": "tsls " + " ".join(spec["terimler"]) + " @ " + spec["arac"]["metin"],
+                      "veri": veri_yaniti(g["veri_id"])})
+            return (200, s)
         s = hesap.tahmin(dm, spec["y"], spec["x"], g.get("kovaryans") or "ols", nokta, sabit=spec["sabit"],
                          bg_gecikme=tam_sayi(g, "bg_gecikme", 2), arch_gecikme=tam_sayi(g, "arch_gecikme", 1),
                          reset_terim=tam_sayi(g, "reset_terim", 1), donusum=v["turetilen"],
@@ -376,6 +404,11 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         return (200, veri_yaniti(g["veri_id"]))
     if yol == "/api/wald":
         v = veri_al(g)
+        if g.get("spec") and (g.get("yontem") or "ls") == "tsls":
+            spec, dm, _ = denklem_hazirla(v, g)
+            bv = tsls_calistir(v, g, spec, dm)["_bv"]
+            return (200, ekstra.wald_bv(np.array(bv["b"]), np.array(bv["V"]), bv["df_res"], g.get("kisit") or "",
+                                        g.get("kovaryans") or "ols"))
         if g.get("spec"):
             spec, dm, _ = denklem_hazirla(v, g)
             return (200, ekstra.wald(dm, spec["y"], spec["x"], g.get("kovaryans") or "ols",

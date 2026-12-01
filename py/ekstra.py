@@ -233,6 +233,12 @@ def wald(df: pd.DataFrame, y: str, x: list[str], kovaryans: str, kisit_metni: st
         s = min(sabit_sira, k - 1)
         sira = list(range(1, s + 1)) + [0] + list(range(s + 1, k))
         b, V = b[sira], V[np.ix_(sira, sira)]
+    return wald_bv(b, V, df_res, kisit_metni, kovaryans)
+
+
+def wald_bv(b: np.ndarray, V: np.ndarray, df_res: int, kisit_metni: str, kovaryans: str) -> dict:
+    """Wald testi hazır katsayı ve kovaryanstan (OLS, TSLS, …). C(i) numaraları b'nin sırasıdır."""
+    k = len(b)
     kisitlar = kisit_ayristir(kisit_metni, k)
     R = np.array([d.a for _, d in kisitlar])
     r = np.array([-d.c for _, d in kisitlar])
