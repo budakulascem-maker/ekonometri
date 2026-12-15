@@ -46,6 +46,9 @@ def _on_isle(metin: str) -> str:
     m = re.sub(r"@trend\b", "_trend_()", m, flags=re.IGNORECASE)
     if "@" in m:
         raise VeriHatasi(f"Bu yazım desteklenmiyor: {metin.strip()}. Desteklenen: @trend.")
+    # EViews mantıksal yazımı: = eşitlik, <> eşit değil, and/or -> Python karşılıkları
+    m = m.replace("<>", "!=")
+    m = re.sub(r"(?<![<>!=])=(?!=)", "==", m)
     return m.replace("^", "**")
 
 
@@ -134,6 +137,20 @@ class _Hesap:
                 if kucuk == "sqrt":
                     return np.where(x >= 0, np.sqrt(np.where(x >= 0, x, 0.0)), np.nan)
                 return np.abs(x)
+        if isinstance(d, ast.Compare) and len(d.ops) == 1:   # EViews: doğruysa 1, yanlışsa 0, NA ise NA
+            a, b = self._dizi(self.dugum(d.left)), self._dizi(self.dugum(d.comparators[0]))
+            islem = {ast.Gt: np.greater, ast.Lt: np.less, ast.GtE: np.greater_equal, ast.LtE: np.less_equal,
+                     ast.Eq: np.equal, ast.NotEq: np.not_equal}.get(type(d.ops[0]))
+            if islem is None:
+                raise VeriHatasi("İfade okunamadı.")
+            with np.errstate(invalid="ignore"):
+                return np.where(np.isnan(a) | np.isnan(b), np.nan, islem(a, b).astype(float))
+        if isinstance(d, ast.BoolOp) and isinstance(d.op, (ast.And, ast.Or)):
+            degerler = [self._dizi(self.dugum(v)) for v in d.values]
+            na = np.any([np.isnan(v) for v in degerler], axis=0)
+            mantik = [np.nan_to_num(v) != 0 for v in degerler]
+            sonuc = np.logical_and.reduce(mantik) if isinstance(d.op, ast.And) else np.logical_or.reduce(mantik)
+            return np.where(na, np.nan, sonuc.astype(float))
         raise VeriHatasi("İfade okunamadı.")
 
     def _tam_sayi(self, d) -> int | None:

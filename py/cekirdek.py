@@ -136,10 +136,10 @@ def veri_kaydet(baytlar: bytes, dosya_adi: str, ad: str, sayfa: str | None = Non
 
 
 def tahmin_ek(s: dict, v: dict) -> dict:
-    jb = next(t for t in s["testler"] if t["kod"] == "jb")
-    s["korelogram"] = ekstra.korelogram(s["seri"]["artik"]) if s["veri_turu"] == "zaman" else None
+    jb = next((t for t in s["testler"] if t["kod"] == "jb" and t["durum"] != "yok"), None)
+    s["korelogram"] = ekstra.korelogram(s["seri"]["artik"]) if s["veri_turu"] == "zaman" and s.get("yontem") != "binary" else None
     s["filtreler"], s["toplam"] = v["filtreler"], int(len(v["df"]))
-    s["histogram"] = ekstra.histogram(s["seri"]["artik"], jb["deger"], jb["p"])
+    s["histogram"] = ekstra.histogram(s["seri"]["artik"], jb["deger"], jb["p"]) if jb else None
     s["veri_adi"] = v["ad"]
     simdi = __import__("datetime").datetime.now()
     s["zaman"] = {"tarih": simdi.strftime("%m/%d/%y"), "saat": simdi.strftime("%H:%M")}  # EViews: Date: 11/24/26  Time: 11:24
@@ -177,6 +177,12 @@ def tsls_calistir(v: dict, g: dict, spec: dict, dm):
                        g.get("kovaryans") or "ols", veri_turu_bul(v), et)
     s["arac_metin"], s["sabit_eklendi"] = a["metin"], z_sabit and not a["sabit"]
     return s
+
+
+def binary_calistir(v: dict, g: dict, spec: dict, dm):
+    tur = g.get("binary_tur") or "probit"
+    et = pd.Series(wf_etiketler(v), index=v["df"].index).loc[dm.index].tolist()
+    return yontemler.binary(dm, spec["y"], spec["x"], spec["sabit"], spec["sabit_sira"], tur, veri_turu_bul(v), et)
 
 
 def resid_yaz(v: dict, dm, spec: dict, artik: list) -> None:
@@ -326,9 +332,18 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         if nokta is not None and (not isinstance(nokta, int) or isinstance(nokta, bool)):
             raise hesap.VeriHatasi("Kırılma noktası bir gözlem sırası olmalı.")
         yontem = g.get("yontem") or "ls"
-        if yontem not in ("ls", "tsls"):
+        if yontem not in ("ls", "tsls", "binary"):
             raise hesap.VeriHatasi("Tahmin yöntemi tanınmadı.")
         spec, dm, duz = denklem_hazirla(v, g)
+        if yontem == "binary":
+            s = binary_calistir(v, g, spec, dm)
+            s.pop("_bv")
+            s = tahmin_ek(s, v)
+            resid_yaz(v, dm, spec, s["seri"]["artik"])
+            s.update({"spec": " ".join(spec["terimler"]), "sabit": spec["sabit"], "orneklem_metin": duz,
+                      "komut": f"binary(d={'l' if s['binary_tur'] == 'logit' else 'n'}) " + " ".join(spec["terimler"]),
+                      "veri": veri_yaniti(g["veri_id"])})
+            return (200, s)
         if yontem == "tsls":
             s = tsls_calistir(v, g, spec, dm)
             s.pop("_bv")
@@ -404,9 +419,9 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         return (200, veri_yaniti(g["veri_id"]))
     if yol == "/api/wald":
         v = veri_al(g)
-        if g.get("spec") and (g.get("yontem") or "ls") == "tsls":
+        if g.get("spec") and (g.get("yontem") or "ls") in ("tsls", "binary"):
             spec, dm, _ = denklem_hazirla(v, g)
-            bv = tsls_calistir(v, g, spec, dm)["_bv"]
+            bv = (tsls_calistir if g.get("yontem") == "tsls" else binary_calistir)(v, g, spec, dm)["_bv"]
             return (200, ekstra.wald_bv(np.array(bv["b"]), np.array(bv["V"]), bv["df_res"], g.get("kisit") or "",
                                         g.get("kovaryans") or "ols"))
         if g.get("spec"):
