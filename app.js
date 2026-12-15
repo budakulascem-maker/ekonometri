@@ -77,7 +77,7 @@
     try {
       sessionStorage.setItem('ekonometri8', JSON.stringify({
         veri_id: durum.veri && durum.veri.veri_id, secim: durum.secim, aktif: durum.aktif, sayac: durum.sayac,
-        pencereler: durum.pencereler.map((p) => ({ id: p.id, tur: p.tur, ad: p.ad, spec: p.spec, yontem: p.yontem, araclar: p.araclar, aracSabit: p.aracSabit, ikiliTur: p.ikiliTur, kov: p.kov, orneklem: p.orneklem, ayar: p.ayar, chow: p.chow, gorunum: p.gorunum, het: p.het, adlar: p.adlar, waldMetin: p.wald && p.wald.metin, kok: p.kok && { test: p.kok.test, derece: p.kok.derece, reg: p.kok.reg } })),
+        pencereler: durum.pencereler.map((p) => ({ id: p.id, tur: p.tur, ad: p.ad, spec: p.spec, yontem: p.yontem, araclar: p.araclar, aracSabit: p.aracSabit, ikiliTur: p.ikiliTur, archQ: p.archQ, garchP: p.garchP, kov: p.kov, orneklem: p.orneklem, ayar: p.ayar, chow: p.chow, gorunum: p.gorunum, het: p.het, adlar: p.adlar, waldMetin: p.wald && p.wald.metin, kok: p.kok && { test: p.kok.test, derece: p.kok.derece, reg: p.kok.reg } })),
       }));
     } catch (e) { /* tarayıcı izin vermiyorsa oturum tutulmaz */ }
   }
@@ -111,7 +111,7 @@
   function yeniPencere(tur, o) {
     durum.sayac += 1;
     const p = { id: 'p' + durum.sayac, tur, ad: (o && o.ad) || 'UNTITLED', gorunum: (o && o.gorunum) || null };
-    if (tur === 'denklem') Object.assign(p, { spec: o.spec, yontem: o.yontem || 'ls', araclar: o.araclar || '', aracSabit: o.aracSabit !== false, ikiliTur: o.ikiliTur || 'probit', kov: o.kov || 'ols', orneklem: o.orneklem || '', ayar: Object.assign({ bg: 2, arch: 1, reset: 1 }, o.ayar || {}), chow: o.chow === undefined ? null : o.chow, het: o.het || 'bpg', gorunum: p.gorunum || 'cikti', sonuc: null, halka: null, wald: { metin: '', sonuc: null, hata: null } });
+    if (tur === 'denklem') Object.assign(p, { spec: o.spec, yontem: o.yontem || 'ls', araclar: o.araclar || '', aracSabit: o.aracSabit !== false, ikiliTur: o.ikiliTur || 'probit', archQ: o.archQ || 1, garchP: o.garchP === undefined ? 1 : o.garchP, kov: o.kov || 'ols', orneklem: o.orneklem || '', ayar: Object.assign({ bg: 2, arch: 1, reset: 1 }, o.ayar || {}), chow: o.chow === undefined ? null : o.chow, het: o.het || 'bpg', gorunum: p.gorunum || 'cikti', sonuc: null, halka: null, wald: { metin: '', sonuc: null, hata: null } });
     if (tur === 'seri' || tur === 'grup') Object.assign(p, { adlar: o.adlar, veri: null, gorunum: p.gorunum || (tur === 'seri' ? 'tablo' : 'tablo'), kok: { test: 'adf', derece: 0, reg: 'c', sonuc: null, hata: null } });
     return p;
   }
@@ -222,6 +222,7 @@
     { k: 'temsil', ad: 'Representations' },
     { k: 'cikti', ad: 'Estimation Output' },
     { k: 'afr', ad: 'Actual, Fitted, Residual Table' },
+    { k: 'kvar', ad: 'Conditional Variance', arch: true },
     { grup: 'Coefficient Diagnostics' },
     { k: 'wald', ad: 'Wald Test' },
     { k: 'ga', ad: 'Confidence Intervals' },
@@ -237,8 +238,8 @@
   ];
   // yöntemde bulunan görünümler (TSLS'te OLS'ye özgü testler yok); boş kalan grup başlıkları düşer
   function gorunumListesi(s) {
-    const IKILI = ['cikti', 'afr', 'wald', 'ga'];  // EViews binary: OLS artık testleri ve VIF yok
-    const g = GORUNUMLER.filter((x) => x.grup || (s.yontem === 'binary' ? IKILI.includes(x.k) : !(x.ls && s.yontem === 'tsls')));  // LS'te s.yontem görünen ad
+    const IZIN = { binary: ['cikti', 'afr', 'wald', 'ga'], arch: ['temsil', 'cikti', 'afr', 'kvar', 'wald', 'ga'] };  // OLS artık testleri ve VIF yok
+    const g = GORUNUMLER.filter((x) => x.grup || (IZIN[s.yontem] ? IZIN[s.yontem].includes(x.k) : !(x.ls || x.arch) || (x.arch ? false : s.yontem !== 'tsls')));  // LS'te s.yontem görünen ad
     return g.filter((x, i) => !x.grup || (g[i + 1] && !g[i + 1].grup));
   }
   function denklemPenceresi(p) {
@@ -254,7 +255,7 @@
       <div class="denk-izgara">
         <nav class="gorunumler" aria-label="View"><p class="et" lang="en">View</p><ul>${liste}</ul></nav>
         <div class="gor-icerik">${p.bekle ? '<p class="mono bekle">Yeniden hesaplanıyor…</p>' : ''}${gorunumHtml(p)}</div>
-        <aside class="halka-kutu" aria-label="Model sağlığı"><h2 class="et">Model sağlığı</h2>${s.saglik.toplam ? saglik(s, p) : '<p class="mono">Logit/Probit’te EViews’teki OLS artık testleri (seri korelasyon, değişen varyans, normallik) yok. Modelin genel anlamlılığı için Estimation Output’taki LR statistic ve Prob(LR statistic) satırına bak.</p>'}</aside>
+        <aside class="halka-kutu" aria-label="Model sağlığı"><h2 class="et">Model sağlığı</h2>${s.saglik.toplam ? saglik(s, p) : (s.yontem === 'arch' ? '<p class="mono">ARCH/GARCH’ta OLS artık testleri bu tabloda yok. Oynaklığın kalıcılığı için RESID(-1)^2 ve GARCH(-1) katsayılarının toplamına bak: 1’e yakınsa şoklar uzun sürer.</p>' : '<p class="mono">Logit/Probit’te EViews’teki OLS artık testleri (seri korelasyon, değişen varyans, normallik) yok. Modelin genel anlamlılığı için Estimation Output’taki LR statistic ve Prob(LR statistic) satırına bak.</p>')}</aside>
       </div>`;
   }
 
@@ -289,6 +290,7 @@
   function tahminCiktisi(s) {
     if (s.yontem === 'tsls') return tslsCiktisi(s);
     if (s.yontem === 'binary') return ikiliCiktisi(s);
+    if (s.yontem === 'arch') return archCiktisi(s);
     const ust = evUstSatirlari(s, evAd(s.bagimli), s.gozlem);
     if (s.kovaryans === 'nw') ust.push(`HAC standard errors & covariance (Bartlett kernel, Newey-West fixed bandwidth = ${(s.nw_bant + 1).toFixed(4)})`);
     if (s.kovaryans === 'white') ust.push('White-Hinkley (HC1) heteroskedasticity consistent standard errors and covariance');
@@ -313,6 +315,25 @@
     const dep = [['Obs with Dep=0', String(o.dep0), 'Total obs', String(s.gozlem)], ['Obs with Dep=1', String(o.dep1), '', '']];
     const kat = { tablo: { bas: ['Variable', 'Coefficient', 'Std. Error', 'z-Statistic', 'Prob.'], satir: evKatSatirlari(s.katsayilar) } };
     return evKart('Estimation Output', [{ ust }, kat, { iki: alt }, { iki: dep }]);
+  }
+  // ARCH/GARCH (Users Guide II s. 272): ortalama denklemi + Variance Equation bloğu, z-Statistic
+  function archCiktisi(s) {
+    const ust = evUstSatirlari(s, evAd(s.bagimli), s.gozlem);
+    ust[1] = 'Method: ML ARCH - Normal distribution (BFGS / Marquardt steps)';
+    ust.push(`Convergence achieved after ${s.yinelem} iterations`, 'Coefficient covariance computed using outer product of gradients',
+      'Presample variance: backcast (parameter = 0.7)', s.varyans_denklemi);
+    const satir = [...evKatSatirlari(s.katsayilar), ['', '', 'Variance Equation', '', ''], ...evKatSatirlari(s.varyans_katsayilar)];
+    const o = s.ozet;
+    const alt = [
+      ['R-squared', fEv(o.r2), 'Mean dependent var', fEv(o.ort_y)],
+      ['Adjusted R-squared', fEv(o.r2_duz), 'S.D. dependent var', fEv(o.sd_y)],
+      ['S.E. of regression', fEv(o.ser), 'Akaike info criterion', fEv(o.aic)],
+      ['Sum squared resid', fEv(o.ssr), 'Schwarz criterion', fEv(o.sc)],
+      ['Log likelihood', fEv(o.ll), 'Hannan-Quinn criter.', fEv(o.hq)],
+      ['Durbin-Watson stat', fEv(o.dw), '', ''],
+    ];
+    return evKart('Estimation Output', [{ ust }, { tablo: { bas: ['Variable', 'Coefficient', 'Std. Error', 'z-Statistic', 'Prob.'], satir } }, { iki: alt }])
+      + '<p class="mono">GARCH sayısal en çoklamayla bulunur; EViews’le son basamaklarda küçük farklar olabilir.</p>';
   }
   // TSLS (Users Guide II s. 92): başlıkta araç listesi, altta Second-Stage SSR, Instrument rank, J-statistic
   function tslsCiktisi(s) {
@@ -446,6 +467,8 @@
       case 'temsil': return temsilKarti(s);
       case 'cikti': return tahminCiktisi(s);
       case 'afr': return afrKarti(s);
+      case 'kvar': return evKart('Conditional Variance', [{ ust: ['GARCH: conditional variance (one-step ahead)', orneklemSatiri(s)] },
+        { tablo: { bas: ['obs', 'GARCH', 'S.D.'], satir: s.seri.etiket.map((e, i) => [e, fEv(s.seri.kosullu_varyans[i]), fEv(Math.sqrt(s.seri.kosullu_varyans[i]))]) } }]);
       case 'ga': return gaKarti(s);
       case 'vif': return vifKarti(s);
       case 'korelo': return s.korelogram ? koreloKarti(s) : '<p class="mono">Korelogram hesaplanamadı.</p>';
@@ -653,7 +676,7 @@
         <div class="alan"><label for="dy-spec">Equation specification</label>
           <textarea id="dy-spec" rows="3" spellcheck="false">${esc(d.spec)}</textarea>
           <p class="mono">Bağımlı değişken, ardından c ve açıklayıcılar. Örnek: log(wage) c educ exper exper^2</p></div>
-        <div class="dy-iki"><div class="alan"><label for="dy-yontem">Method</label><select id="dy-yontem" data-d="dy-yontem">${[['ls', 'LS - Least Squares (NLS and ARMA)'], ['tsls', 'TSLS - Two-Stage Least Squares (TSNLS and ARMA)'], ['binary', 'BINARY - Binary Choice (Logit, Probit, Extreme Value)']].map(([v, a]) => `<option value="${v}"${(d.yontem || 'ls') === v ? ' selected' : ''}>${a}</option>`).join('')}</select></div>
+        <div class="dy-iki"><div class="alan"><label for="dy-yontem">Method</label><select id="dy-yontem" data-d="dy-yontem">${[['ls', 'LS - Least Squares (NLS and ARMA)'], ['tsls', 'TSLS - Two-Stage Least Squares (TSNLS and ARMA)'], ['binary', 'BINARY - Binary Choice (Logit, Probit, Extreme Value)'], ['arch', 'ARCH - Autoregressive Conditional Heteroskedasticity']].map(([v, a]) => `<option value="${v}"${(d.yontem || 'ls') === v ? ' selected' : ''}>${a}</option>`).join('')}</select></div>
           <div class="alan"><label for="dy-orneklem">Sample</label><input type="text" id="dy-orneklem" value="${esc(d.orneklem)}" spellcheck="false"></div></div>
         ${d.yontem === 'tsls' ? `<div class="alan"><label for="dy-arac">Instrument list</label>
           <textarea id="dy-arac" rows="2" spellcheck="false">${esc(d.araclar || '')}</textarea>
@@ -661,7 +684,10 @@
           <p class="mono">Dışsal açıklayıcılar ve dışlanmış araçlar. Örnek (Mroz): exper exper^2 mothereduc fathereduc</p></div>` : ''}
         ${d.yontem === 'binary' ? `<fieldset class="alan dy-kov"><legend>Binary estimation method</legend><div class="secenekler yatay">${[['probit', 'Probit'], ['logit', 'Logit']].map(([v, a]) => `<label class="secenek"><input type="radio" name="dy-ikili" value="${v}"${(d.ikiliTur || 'probit') === v ? ' checked' : ''}><span><b>${a}</b></span></label>`).join('')}<label class="secenek"><input type="radio" name="dy-ikili" value="extreme" disabled><span><b>Extreme value</b></span></label></div>
           <p class="mono">Bağımlı değişken 0/1 olmalı. Yoksa Genr ile üret: calisiyor = hours>0</p></fieldset>` : ''}
-        <fieldset class="alan dy-kov"${d.yontem === 'binary' ? ' hidden' : ''}><legend>Options · Coefficient covariance matrix</legend><div class="secenekler yatay">${kov.map(([v, a]) => `<label class="secenek"><input type="radio" name="dy-kov" value="${v}"${d.kov === v ? ' checked' : ''}${kesit && v === 'nw' ? ' disabled' : ''}><span><b>${a}</b></span></label>`).join('')}</div>
+        ${d.yontem === 'arch' ? `<div class="dy-iki"><div class="alan"><label for="dy-arch">ARCH order</label><select id="dy-arch">${[1, 2, 3, 4, 5].map((n) => `<option${n === (d.archQ || 1) ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="alan"><label for="dy-garch">GARCH order</label><select id="dy-garch">${[0, 1, 2, 3].map((n) => `<option${n === (d.garchP === undefined ? 1 : d.garchP) ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>
+          <p class="mono">Mean equation: bağımlı değişken, c ve açıklayıcılar. Varyans denkleminde yalnız sabit var. Error distribution: Normal (Gaussian). Yalnız zaman serisinde.</p>` : ''}
+        <fieldset class="alan dy-kov"${d.yontem === 'binary' || d.yontem === 'arch' ? ' hidden' : ''}><legend>Options · Coefficient covariance matrix</legend><div class="secenekler yatay">${kov.map(([v, a]) => `<label class="secenek"><input type="radio" name="dy-kov" value="${v}"${d.kov === v ? ' checked' : ''}${kesit && v === 'nw' ? ' disabled' : ''}><span><b>${a}</b></span></label>`).join('')}</div>
           ${kesit ? '<p class="mono">Kesit veri: HAC (Newey-West) zaman serisi içindir.</p>' : ''}</fieldset>
         ${d.hata ? `<p class="hata" role="alert">${esc(d.hata)}</p>` : ''}
         <div class="dy-dugmeler"><button type="button" class="baglanti" data-e="dy-kapat">İptal</button><button type="submit" class="dugme ana">${d.bekle ? 'Tahmin ediliyor…' : 'Tamam'}</button></div></form>`;
@@ -719,7 +745,8 @@
     veriYukle('/api/veri', { method: 'POST', body: d, headers: { 'X-Dosya-Adi': encodeURIComponent(d.name) } });
   }
   const yontemAlanlari = (p) => (p.yontem === 'tsls' ? { yontem: 'tsls', araclar: p.araclar, arac_sabit: p.aracSabit !== false }
-    : p.yontem === 'binary' ? { yontem: 'binary', binary_tur: p.ikiliTur || 'probit' } : { yontem: 'ls' });
+    : p.yontem === 'binary' ? { yontem: 'binary', binary_tur: p.ikiliTur || 'probit' }
+    : p.yontem === 'arch' ? { yontem: 'arch', arch_q: p.archQ || 1, garch_p: p.garchP === undefined ? 1 : p.garchP } : { yontem: 'ls' });
   async function denklemCalistir(p) {
     const g = { veri_id: durum.veri.veri_id, spec: p.spec, kovaryans: p.kov, orneklem: p.orneklem || '', bg_gecikme: p.ayar.bg, arch_gecikme: p.ayar.arch, reset_terim: p.ayar.reset, ...yontemAlanlari(p) };
     if (p.chow !== null) g.chow_nokta = p.chow;
@@ -747,7 +774,7 @@
     const sec = durum.secim;
     const spec = p ? p.spec : sec.length ? [...sec, 'c'].join(' ') : '';  // EViews Open as Equation: c sonda
     durum.diyalog = { tur: 'denklem', pencere: p ? p.id : null, spec, orneklem: p ? p.orneklem : durum.veri.orneklem_metin, kov: p ? p.kov : 'ols',
-      yontem: p ? p.yontem : 'ls', araclar: p ? p.araclar : '', aracSabit: p ? p.aracSabit : true, ikiliTur: p ? p.ikiliTur : 'probit', hata: null };
+      yontem: p ? p.yontem : 'ls', araclar: p ? p.araclar : '', aracSabit: p ? p.aracSabit : true, ikiliTur: p ? p.ikiliTur : 'probit', archQ: p ? p.archQ : 1, garchP: p ? p.garchP : 1, hata: null };
     ciz();
   }
   async function denklemAc(o, komuttan) {
@@ -775,7 +802,7 @@
   }
 
   // ---------------------------------------------------------------- komut satırı
-  const KOMUTLAR = 'Desteklenen komutlar: ls, tsls (… @ araçlar), logit, probit, binary(d=l), equation ad.ls, series / genr, smpl, show, delete.';
+  const KOMUTLAR = 'Desteklenen komutlar: ls, tsls (… @ araçlar), logit, probit, binary(d=l), arch(1,1), equation ad.ls, series / genr, smpl, show, delete.';
   async function komutCalistir(ham) {
     const m = ham.trim();
     if (!m) return;
@@ -792,6 +819,9 @@
         if (d_ === 'x') throw new Error('Extreme value (d=x) henüz yok; Logit (d=l) ya da Probit (d=n) kullan.');
         const tur = k === 'logit' || d_ === 'l' ? 'logit' : 'probit';
         await denklemAc({ ad: r[1] ? evAd(r[1]) : undefined, spec: r[4].trim(), yontem: 'binary', ikiliTur: tur }, true);
+      } else if ((r = m.match(/^(?:equation\s+([A-Za-z_]\w{0,23})\s*\.\s*)?arch(?:\s*\(\s*(\d)\s*(?:,\s*(\d)\s*)?\))?\s+(.+)$/i))) {
+        // EViews: arch(p,q) = p ARCH terimi, q GARCH terimi; verilmezse 1
+        await denklemAc({ ad: r[1] ? evAd(r[1]) : undefined, spec: r[4].trim(), yontem: 'arch', archQ: Number(r[2] || 1), garchP: r[3] === undefined ? 1 : Number(r[3]) }, true);
       } else if ((r = m.match(/^(?:equation\s+([A-Za-z_]\w{0,23})\s*\.\s*)?tsls\s+(.+)$/i))) {
         const [sp, ar] = r[2].split('@');
         if (ar === undefined || !ar.trim()) throw new Error('TSLS için araç listesi @ işaretinden sonra yazılır. Örnek: tsls log(wage) c educ exper @ exper mothereduc fathereduc');
@@ -930,8 +960,9 @@
       d.spec = $('dy-spec').value; d.orneklem = $('dy-orneklem').value; d.yontem = $('dy-yontem').value;
       if ($('dy-arac')) { d.araclar = $('dy-arac').value; d.aracSabit = $('dy-arac-sabit').checked; }
       const ik = form.querySelector('input[name=dy-ikili]:checked'); if (ik) d.ikiliTur = ik.value;
+      if ($('dy-arch')) { d.archQ = Number($('dy-arch').value); d.garchP = Number($('dy-garch').value); }
       d.kov = (form.querySelector('input[name=dy-kov]:checked') || {}).value || 'ols';
-      const ek = { yontem: d.yontem, araclar: d.araclar || '', aracSabit: d.aracSabit !== false, ikiliTur: d.ikiliTur || 'probit' };
+      const ek = { yontem: d.yontem, araclar: d.araclar || '', aracSabit: d.aracSabit !== false, ikiliTur: d.ikiliTur || 'probit', archQ: d.archQ || 1, garchP: d.garchP === undefined ? 1 : d.garchP };
       d.bekle = true; d.hata = null; ciz();
       try {
         if (d.pencere) {

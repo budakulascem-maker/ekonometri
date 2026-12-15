@@ -37,6 +37,9 @@ ORNEKLER = {
              "not": "Kesit veri, 753 evli kadın: çalışma saati, ücret, eğitim, çocuk sayısı ve eş bilgileri. "
                     "Wooldridge'in ders kitaplarındaki MROZ verisi.",
              "yapi": "kesit", "yapi_neden": "Kesit veri: her satır bir kadın, sıranın anlamı yok."},
+    "getiri": {"ad": "Aylık hisse getirisi (sentetik, ARCH/GARCH için)", "dosya": "getiri.xlsx",
+               "not": "Sentetik örnek veri, aylık 1974M01–2023M12 (600 gözlem): GETIRI ve PIYASA (%), oynaklık kümelenmesi "
+                      "GARCH(1,1) ile üretildi. Örnek: arch(1,1) getiri c piyasa"},
 }
 VERILER: dict[str, dict] = {}
 
@@ -183,6 +186,12 @@ def binary_calistir(v: dict, g: dict, spec: dict, dm):
     tur = g.get("binary_tur") or "probit"
     et = pd.Series(wf_etiketler(v), index=v["df"].index).loc[dm.index].tolist()
     return yontemler.binary(dm, spec["y"], spec["x"], spec["sabit"], spec["sabit_sira"], tur, veri_turu_bul(v), et)
+
+
+def arch_calistir(v: dict, g: dict, spec: dict, dm):
+    et = pd.Series(wf_etiketler(v), index=v["df"].index).loc[dm.index].tolist()
+    return yontemler.garch(dm, spec["y"], spec["x"], spec["sabit"], spec["sabit_sira"], tam_sayi(g, "arch_q", 1),
+                           tam_sayi(g, "garch_p", 1), veri_turu_bul(v), et)
 
 
 def resid_yaz(v: dict, dm, spec: dict, artik: list) -> None:
@@ -332,9 +341,18 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         if nokta is not None and (not isinstance(nokta, int) or isinstance(nokta, bool)):
             raise hesap.VeriHatasi("Kırılma noktası bir gözlem sırası olmalı.")
         yontem = g.get("yontem") or "ls"
-        if yontem not in ("ls", "tsls", "binary"):
+        if yontem not in ("ls", "tsls", "binary", "arch"):
             raise hesap.VeriHatasi("Tahmin yöntemi tanınmadı.")
         spec, dm, duz = denklem_hazirla(v, g)
+        if yontem == "arch":
+            s = arch_calistir(v, g, spec, dm)
+            s.pop("_bv")
+            s = tahmin_ek(s, v)
+            resid_yaz(v, dm, spec, s["seri"]["artik"])
+            s.update({"spec": " ".join(spec["terimler"]), "sabit": spec["sabit"], "orneklem_metin": duz,
+                      "komut": f"arch({s['arch_q']},{s['garch_p']}) " + " ".join(spec["terimler"]),
+                      "veri": veri_yaniti(g["veri_id"])})
+            return (200, s)
         if yontem == "binary":
             s = binary_calistir(v, g, spec, dm)
             s.pop("_bv")
@@ -419,9 +437,10 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         return (200, veri_yaniti(g["veri_id"]))
     if yol == "/api/wald":
         v = veri_al(g)
-        if g.get("spec") and (g.get("yontem") or "ls") in ("tsls", "binary"):
+        if g.get("spec") and (g.get("yontem") or "ls") in ("tsls", "binary", "arch"):
             spec, dm, _ = denklem_hazirla(v, g)
-            bv = (tsls_calistir if g.get("yontem") == "tsls" else binary_calistir)(v, g, spec, dm)["_bv"]
+            fn = {"tsls": tsls_calistir, "binary": binary_calistir, "arch": arch_calistir}[g.get("yontem")]
+            bv = fn(v, g, spec, dm)["_bv"]
             return (200, ekstra.wald_bv(np.array(bv["b"]), np.array(bv["V"]), bv["df_res"], g.get("kisit") or "",
                                         g.get("kovaryans") or "ols"))
         if g.get("spec"):

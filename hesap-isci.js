@@ -13,7 +13,9 @@ const hazir = (async () => {
   await py.loadPackage(['numpy', 'pandas', 'scipy', 'statsmodels', 'micropip']);
   await py.pyimport('micropip').install(['openpyxl==3.1.5', 'et_xmlfile==2.0.0']);
   durum('Ekonometri modülleri yükleniyor…');
-  for (const ad of ['hesap.py', 'ekstra.py', 'ifade.py', 'cekirdek.py']) {
+  const lr = await fetch('py/liste.json', { cache: 'no-cache' });   // site_kur.py importlardan üretir
+  if (!lr.ok) throw new Error('py/liste.json yüklenemedi');
+  for (const ad of await lr.json()) {
     const r = await fetch('py/' + ad, { cache: 'no-cache' });
     if (!r.ok) throw new Error(ad + ' yüklenemedi');
     py.FS.writeFile('/home/pyodide/' + ad, await r.text());
