@@ -448,7 +448,7 @@ def duraganlik_ozeti(df: pd.DataFrame, kolonlar: list[str]) -> list[dict]:
 
 # ---------------------------------------------------------------- artık korelogramı ve histogramı
 
-def korelogram(artik, en_cok: int = 36) -> dict:
+def korelogram(artik, en_cok: int = 36, duzeltme: int = 0) -> dict:
     from statsmodels.tsa.stattools import acf, pacf
     e = np.asarray(artik, float)
     T = len(e)
@@ -457,7 +457,7 @@ def korelogram(artik, en_cok: int = 36) -> dict:
     pac = pacf(e, nlags=n, method="ywm")[1:]
     ks = np.arange(1, n + 1)
     q = T * (T + 2) * np.cumsum(ac ** 2 / (T - ks))
-    p = stats.chi2.sf(q, ks)
+    p = stats.chi2.sf(q, ks - duzeltme)
     return {"gecikme": ks.tolist(), "ac": ac.tolist(), "pac": pac.tolist(), "q": q.tolist(), "p": p.tolist(),
             "sinir": float(1.96 / math.sqrt(T))}
 

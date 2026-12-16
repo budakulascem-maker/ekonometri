@@ -208,7 +208,7 @@ def terimlere_bol(metin: str) -> list[str]:
     return terimler
 
 
-def spec_ayristir(df: pd.DataFrame, metin: str) -> dict:
+def spec_ayristir(df: pd.DataFrame, metin: str, *, arma=False) -> dict:
     metin = (metin or "").strip()
     if not metin:
         raise VeriHatasi("Denklem boş. Örnek: wage c educ exper")
@@ -218,7 +218,7 @@ def spec_ayristir(df: pd.DataFrame, metin: str) -> dict:
         raise VeriHatasi("Açık katsayılı yazım (y = c(1) + …) desteklenmiyor. Liste biçiminde yaz: y c x1 x2")
     _parantez_denetle(metin)
     terimler = terimlere_bol(metin)
-    if len(terimler) < 2:
+    if len(terimler) < 2 and not arma:
         raise VeriHatasi("Bağımlı değişkenden sonra en az bir terim yaz. Örnek: wage c educ")
     if terimler[0].lower() == "c":
         raise VeriHatasi("İlk terim bağımlı değişken olmalı; c sabit terimdir.")
@@ -241,7 +241,7 @@ def spec_ayristir(df: pd.DataFrame, metin: str) -> dict:
             y = ad
         else:
             x.append(ad)
-    if not x:
+    if not x and not arma:
         raise VeriHatasi("En az bir açıklayıcı değişken yaz." if sabit else "Sabit (c) ya da en az bir açıklayıcı yaz.")
     return {"y": y, "x": x, "sabit": sabit, "sabit_sira": sabit_sira, "ekler": ekler, "terimler": terimler}
 

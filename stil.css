@@ -519,3 +519,28 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
   letter-spacing: 0.08em; text-transform: none;
   color: color-mix(in srgb, var(--renk-kirmizi) 10%, transparent);
 }
+.analiz-not { flex: 1 0 100%; color: var(--renk-murekkep-3); overflow-wrap: anywhere; }
+.gor-icerik, .pencere { scroll-margin-top: calc(var(--olcu-ust-cubuk) + var(--bosluk-4)); }
+.gor-alan { max-width: 100%; }
+.gor-alan select { min-width: 0; }
+.gorunumler, .ev-bas > span, .pen-bas > div { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 599px) { .gor-alan { flex: 1 1 100%; min-width: 0; } }
+.kilavuz { flex: none; margin-left: auto; }
+@media screen {
+  .imza { position: static; padding: 12px var(--kenar) 18px; background: transparent; }
+  .imza-alt { color: var(--renk-murekkep-3); }
+  .filigran-alt { color: inherit; }
+  .ev-kart { background: color-mix(in srgb, var(--renk-kagit) 60%, transparent); }
+}
+@media print {
+  .filigran, .kilavuz, .imza { display: none; }
+  .kaydir { overflow: visible; }
+  .ev-tablo { font-size: 9pt; min-width: 0; }
+  .ev-tablo th, .ev-tablo td { white-space: normal; overflow-wrap: anywhere; }
+  .ev-tablo tr { break-inside: avoid; }
+}
+.hazir-model { display: grid; justify-items: start; gap: var(--bosluk-3); margin-top: var(--bosluk-6); }
+.hazir-model h2 { font: var(--kalinlik-kalin) var(--boyut-6)/1.1 var(--yazi-dar); }
+.hazir-model code { padding: 8px 12px; }
+@media (max-width: 899px) { .giris .iki > div:last-child { order: -1; } .hazir-model { margin-top: var(--bosluk-4); } }
+.dosya-notu { margin-top: var(--bosluk-3); color: var(--renk-murekkep-3); }

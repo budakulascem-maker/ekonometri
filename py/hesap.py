@@ -265,7 +265,10 @@ def _xtx_ters(X: np.ndarray) -> np.ndarray:
     """(X'X)^-1, sütunlar normlandıktan sonra hesaplanıp geri ölçeklenir (X'X'in doğrudan tersi ölçekte bozulur)."""
     d = _sutun_olcegi(X)
     Xs = X / d
-    return np.linalg.inv(Xs.T @ Xs) / np.outer(d, d)
+    # Normal denklemler kötü koşullu yardımcı modellerde basamak kaybettirir.
+    # Xs = QR ise (Xs'Xs)^-1 = R^-1 (R^-1)'.
+    ri = np.linalg.inv(np.linalg.qr(Xs, mode="r"))
+    return (ri @ ri.T) / np.outer(d, d)
 
 
 def _ols(y: np.ndarray, X: np.ndarray):

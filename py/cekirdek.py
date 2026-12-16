@@ -6,7 +6,10 @@ Yüklenen dosya diske yazılmaz, bellekte tutulur.
 """
 from __future__ import annotations
 
+import base64
+import io
 import logging
+import re
 import math
 import os
 import secrets
@@ -16,6 +19,7 @@ import uuid
 import numpy as np
 import pandas as pd
 
+import arma
 import ekstra
 import ifade
 import yontemler
@@ -37,6 +41,9 @@ ORNEKLER = {
              "not": "Kesit veri, 753 evli kadın: çalışma saati, ücret, eğitim, çocuk sayısı ve eş bilgileri. "
                     "Wooldridge'in ders kitaplarındaki MROZ verisi.",
              "yapi": "kesit", "yapi_neden": "Kesit veri: her satır bir kadın, sıranın anlamı yok."},
+    "grunfeld": {"ad": "Firma yatırımları (Grunfeld, panel)", "dosya": "grunfeld.csv",
+                 "not": "10 firma, 1935–1954. Panel düğmesiyle invest c value capital tahmin et. Kaynak: statsmodels Grunfeld, American Steel hariç.",
+                 "panel": {"kimlik": "firm", "donem": "year"}},
     "getiri": {"ad": "Aylık hisse getirisi (sentetik, ARCH/GARCH için)", "dosya": "getiri.xlsx",
                "not": "Sentetik örnek veri, aylık 1974M01–2023M12 (600 gözlem): GETIRI ve PIYASA (%), oynaklık kümelenmesi "
                       "GARCH(1,1) ile üretildi. Örnek: arch(1,1) getiri c piyasa"},
@@ -74,8 +81,8 @@ def maske_hesapla(v: dict) -> None:
 
 def temizle(x):
     """JSON için: NaN ve sonsuz değerler null olur, numpy türleri düz Python'a döner."""
-    if isinstance(x, float):
-        return x if math.isfinite(x) else None
+    if isinstance(x, (float, np.floating)):
+        return float(x) if math.isfinite(x) else None
     if isinstance(x, dict):
         return {k: temizle(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
@@ -88,6 +95,8 @@ def temizle(x):
 def wf_etiketler(v: dict, sutunlar: list | None = None) -> list[str]:
     """Workfile gözlem etiketleri (EViews Range): dönem sütunu, yoksa kimlik sütunu, yoksa 1…N."""
     df = v["df"]
+    if v.get("panel"):
+        return [str(i + 1) for i in range(len(df))]
     sutunlar = sutunlar or hesap.veri_ozeti(df, v["turetilen"])["sutunlar"]
     for rol in ("donem", "kimlik"):
         for c in sutunlar:
@@ -107,6 +116,8 @@ def etiket_sutunu(v: dict, spec: dict) -> str | None:
 
 def veri_turu_bul(v: dict, sutunlar: list | None = None) -> str:
     """Dönem sütunu varsa zaman serisi; örnek verinin üst bilgisi; yoksa kesit (EViews 'undated')."""
+    if v.get("panel"):
+        return "kesit"  # doğrusal havuzlanmış denklemde kesitler arası gecikme kullanma
     if v.get("yapi"):
         return v["yapi"]
     yapi, _ = hesap.veri_yapisi(sutunlar or hesap.veri_ozeti(v["df"], v["turetilen"])["sutunlar"])
@@ -119,7 +130,7 @@ def veri_yaniti(vid: str) -> dict:
     oz = hesap.veri_ozeti(df, v["turetilen"], v["maske"])
     yapi, neden = (v["yapi"], v.get("yapi_neden")) if v.get("yapi") else hesap.veri_yapisi(oz["sutunlar"])
     et = wf_etiketler(v, oz["sutunlar"])
-    return {"veri_id": vid, "ad": v["ad"], **oz, "yapi": yapi, "yapi_neden": neden,
+    return {"veri_id": vid, "ad": v["ad"], **oz, "yapi": "panel" if v.get("panel") else yapi, "panel": v.get("panel"), "yapi_neden": neden,
             "aralik": [et[0], et[-1]] if et else ["", ""], "veri_turu": veri_turu_bul(v, oz["sutunlar"]),
             "orneklem_metin": (v.get("orneklem") or {}).get("metin") or (f"{et[0]} {et[-1]}" if et else ""),
             "filtreler": v["filtreler"], "toplam": int(len(df)), "secili": int(len(df) if v["maske"] is None else v["maske"].sum()),
@@ -140,7 +151,7 @@ def veri_kaydet(baytlar: bytes, dosya_adi: str, ad: str, sayfa: str | None = Non
 
 def tahmin_ek(s: dict, v: dict) -> dict:
     jb = next((t for t in s["testler"] if t["kod"] == "jb" and t["durum"] != "yok"), None)
-    s["korelogram"] = ekstra.korelogram(s["seri"]["artik"]) if s["veri_turu"] == "zaman" and s.get("yontem") != "binary" else None
+    s["korelogram"] = ekstra.korelogram(s["seri"]["artik"], duzeltme=s.get("arma_sayisi", 0)) if s["veri_turu"] == "zaman" and s.get("yontem") != "binary" else None
     s["filtreler"], s["toplam"] = v["filtreler"], int(len(v["df"]))
     s["histogram"] = ekstra.histogram(s["seri"]["artik"], jb["deger"], jb["p"]) if jb else None
     s["veri_adi"] = v["ad"]
@@ -149,9 +160,63 @@ def tahmin_ek(s: dict, v: dict) -> dict:
     return s
 
 
-def denklem_hazirla(v: dict, g: dict):
+def panel_kontrol(v, *metinler):
+    """Kesitler arası sahte gecikme üretme. Panel penceresi ayrı ayrı hesaplar."""
+    if v.get("panel") and any(re.search(r"@trend|\b(?:d|dlog)\s*\(|\w+\s*\(\s*[+-]?\s*\d+\s*\)", str(m), re.I)
+                              for m in metinler):
+        raise hesap.VeriHatasi("Fark, trend ve gecikmeleri kesit bazında hesaplamak için Panel penceresini kullan.")
+
+
+def donem_kontrol(etiketler):
+    """Tanınan yıl, çeyrek veya ay dizisinde atlanmış/sırasız dönemleri yakala."""
+    once = None
+    for et in etiketler:
+        m = re.fullmatch(r"(\d{4})(?:([MQ])(\d{1,2}))?", str(et).upper())
+        if not m:
+            return
+        yil, tur, donem = m.groups()
+        adet = {"M": 12, "Q": 4, None: 1}[tur]
+        no = int(donem or 1)
+        deger = int(yil) * adet + no
+        if not 1 <= no <= adet or (once and once != (tur, deger)):
+            raise hesap.VeriHatasi(f"{et} döneminde sıra veya sıklık değişiyor. Kesintisiz, artan dönemler seç.")
+        once = (tur, deger + 1)
+
+
+def excel_kopyasi(v):
+    """Workfile içindeki tüm satırların değerlerini yeni, makrosuz bir çalışma kitabına yaz."""
+    from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
+
+    kitap = Workbook(write_only=True)
+    sayfa = kitap.create_sheet("Veri")
+    sayfa.freeze_panes = "A2"
+
+    def hucre(x):
+        if pd.isna(x):
+            return None
+        if isinstance(x, str):
+            # Kullanıcı metnini formüle veya hata koduna dönüştürme.
+            h = WriteOnlyCell(sayfa, value=x)
+            h.data_type = "s"
+            return h
+        return x
+
+    df = v["df"]
+    if len(df) >= 1048576 or len(df.columns) > 16384:
+        raise hesap.VeriHatasi("Çalışma dosyası tek bir Excel sayfasına sığmıyor.")
+    sayfa.append([hucre(x) for x in df.columns])
+    for satir in df.itertuples(index=False, name=None):
+        sayfa.append([hucre(x) for x in satir])
+    buf = io.BytesIO()
+    kitap.save(buf)
+    return {"xlsx": base64.b64encode(buf.getvalue()).decode("ascii")}
+
+
+def denklem_hazirla(v: dict, g: dict, *, arma=False):
     """EViews spesifikasyonu -> (spec, örneklemdeki df, örneklem metni). İfadeler bütün veride hesaplanır."""
-    spec = ifade.spec_ayristir(v["df"], g.get("spec"))
+    panel_kontrol(v, g.get("spec"), g.get("araclar"), g.get("orneklem"))
+    spec = ifade.spec_ayristir(v["df"], g.get("spec"), arma=arma)
     spec["arac"] = None
     if (g.get("yontem") or "ls") == "tsls":
         spec["arac"] = ifade.arac_ayristir(v["df"], g.get("araclar"))
@@ -197,7 +262,8 @@ def arch_calistir(v: dict, g: dict, spec: dict, dm):
 def resid_yaz(v: dict, dm, spec: dict, artik: list) -> None:
     """EViews gibi: her tahmin workfile'daki resid serisini günceller (kullanılan gözlemler dışı NA)."""
     df = v["df"]
-    if "resid" in df.columns and "resid" not in v["turetilen"]:
+    onceki = ifade._sutun_bul(df, "resid")
+    if onceki is not None and onceki not in v["turetilen"]:
         return
     ek = spec["arac"]["adlar"] if spec.get("arac") else []
     kul = dm[list(dict.fromkeys([spec["y"]] + spec["x"] + ek))].apply(pd.to_numeric, errors="coerce").notna().all(axis=1)
@@ -237,7 +303,7 @@ def _get(yol: str):
         with open(os.path.join(KLASOR, "veri", o["dosya"]), "rb") as f:
             b = f.read()
         return (200, veri_kaydet(b, o["dosya"], o["ad"], ek={"ornek": True, "not": o["not"], "yapi": o.get("yapi"),
-                                                                     "yapi_neden": o.get("yapi_neden")}))
+                                                                     "panel": o.get("panel"), "yapi_neden": o.get("yapi_neden")}))
     if yol.startswith("/api/veri/"):
         vid = yol.rsplit("/", 1)[1]
         if vid not in VERILER:
@@ -256,10 +322,26 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         return (200, veri_kaydet(ham, ad, ad))
     if not isinstance(g, dict):
         raise hesap.VeriHatasi("İstek okunamadı.")
+    if yol == "/api/excel":
+        return 200, excel_kopyasi(veri_al(g))
+    if yol == "/api/tani":
+        import tani
+        panel_kontrol(veri_al(g), g.get("terimler"), g.get("aralik"))
+        return 200, tani.calistir(veri_al(g), g)
+    if yol == "/api/grup":
+        import grup
+        return 200, grup.calistir(veri_al(g), g)
+    if yol == "/api/panel":
+        import panel
+        v = veri_al(g)
+        s = panel.calistir(v, g)
+        if "veri" not in s:
+            s["veri"] = veri_yaniti(g["veri_id"])
+        return 200, s
     if yol == "/api/sayfa":
         v = veri_al(g)
         df, bilgi = hesap.veri_oku(v["baytlar"], v["dosya_adi"], g.get("sayfa"))
-        v.update({"df": df, "bilgi": bilgi, "turetilen": {}, "filtreler": [], "maske": None, "ayirici": {}, "orneklem": None})
+        v.update({"df": df, "panel": None, "bilgi": bilgi, "turetilen": {}, "filtreler": [], "maske": None, "ayirici": {}, "orneklem": None})
         return (200, veri_yaniti(g["veri_id"]))
     if yol == "/api/ayirici":
         v = veri_al(g)
@@ -309,6 +391,8 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         return (200, veri_yaniti(g["veri_id"]))
     if yol == "/api/seri":
         v = veri_al(g)
+        if v.get("panel") and g.get("islev") in ("trend", "gecikme", "fark", "logfark"):
+            raise hesap.VeriHatasi("Gecikme ve farklar için Panel penceresini kullan.")
         s, meta = ekstra.donustur(analiz(v), g.get("islev"), g.get("kaynak"), g.get("ad"),
                                   tam_sayi(g, "n", 1), g.get("op"), g.get("esik"))
         v["df"][g["ad"].strip()] = s
@@ -341,6 +425,13 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         if nokta is not None and (not isinstance(nokta, int) or isinstance(nokta, bool)):
             raise hesap.VeriHatasi("Kırılma noktası bir gözlem sırası olmalı.")
         yontem = g.get("yontem") or "ls"
+        if yontem == "ls" and any(arma.ayir(g.get("spec"))[1:]):
+            s, spec, dm = arma.tahmin(v, g)
+            s.pop("_bv")
+            tahmin_ek(s, v)
+            resid_yaz(v, dm, spec, s["seri"]["artik"])
+            s["veri"] = veri_yaniti(g["veri_id"])
+            return 200, s
         if yontem not in ("ls", "tsls", "binary", "arch"):
             raise hesap.VeriHatasi("Tahmin yöntemi tanınmadı.")
         spec, dm, duz = denklem_hazirla(v, g)
@@ -406,6 +497,7 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         return (200, yan)
     if yol == "/api/orneklem":
         v = veri_al(g)
+        panel_kontrol(v, g.get("metin"))
         maske, duz = ifade.orneklem_ayristir(v["df"], wf_etiketler(v), g.get("metin") or "@all")
         eski = v.get("orneklem")
         v["orneklem"] = {"metin": duz, "maske": maske}
@@ -419,6 +511,7 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
     if yol == "/api/seri-ifade":
         v = veri_al(g)
         ad, metin = (g.get("ad") or "").strip(), (g.get("ifade") or "").strip()
+        panel_kontrol(v, metin)
         if not ifade._AD.fullmatch(ad) or ad.lower() in ("c", "resid") or ad.lower() in ifade.ISLEVLER:
             raise hesap.VeriHatasi("Seri adı harfle başlamalı; harf, rakam ve _ içerebilir (en çok 24). c, resid ve işlev adları kullanılamaz.")
         var = ifade._sutun_bul(v["df"], ad)
@@ -437,6 +530,9 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         return (200, veri_yaniti(g["veri_id"]))
     if yol == "/api/wald":
         v = veri_al(g)
+        if (g.get("yontem") or "ls") == "ls" and g.get("spec") and any(arma.ayir(g["spec"])[1:]):
+            bv = arma.tahmin(v, g)[0]["_bv"]
+            return 200, ekstra.wald_bv(bv["b"], bv["V"], bv["df_res"], g.get("kisit") or "", "opg")
         if g.get("spec") and (g.get("yontem") or "ls") in ("tsls", "binary", "arch"):
             spec, dm, _ = denklem_hazirla(v, g)
             fn = {"tsls": tsls_calistir, "binary": binary_calistir, "arch": arch_calistir}[g.get("yontem")]
@@ -449,6 +545,8 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
                                               g.get("kisit") or "", spec["sabit"], spec["sabit_sira"]))
         return (200, ekstra.wald(analiz(v), g.get("y"), g.get("x") or [], g.get("kovaryans") or "ols",
                                           g.get("kisit") or ""))
+    if yol in ("/api/birimkok", "/api/duraganlik") and veri_al(g).get("panel"):
+        raise hesap.VeriHatasi("Birim kök testi için tek bir kesitin zaman serisini aç.")
     if yol == "/api/birimkok":
         v = veri_al(g)
         et = wf_etiketler(v)

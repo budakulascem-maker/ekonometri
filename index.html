@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Ekonometri</title>
-  <link rel="stylesheet" href="yazi-tipleri.css">
-  <link rel="stylesheet" href="degiskenler.css">
-  <link rel="stylesheet" href="stil.css">
+  <meta name="description" content="Excel veya CSV verileriyle tarayıcıda regresyon, tanı testleri, zaman serisi ve panel veri analizleri.">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="yazi-tipleri.css?v=202af3de8e3b">
+  <link rel="stylesheet" href="degiskenler.css?v=202af3de8e3b">
+  <link rel="stylesheet" href="stil.css?v=202af3de8e3b">
 </head>
 <body>
   <div class="filigran" aria-hidden="true"><span>Ulaş Cem</span><span>Budak</span><span class="filigran-alt">startup builder and developer</span></div>
@@ -18,6 +21,7 @@
       <input id="komut" type="text" spellcheck="false" placeholder="Komut: ls wage c educ exper · series lw = log(wage) · smpl if wage>0">
     </form>
     <span class="dosya" id="dosya-adi"></span>
+    <a class="baglanti kilavuz" href="kilavuz.html?v=202af3de8e3b" target="_blank" rel="noopener">Kılavuz</a>
   </header>
   <p class="komut-ileti mono" id="komut-ileti" role="status" aria-live="polite"></p>
   <p class="komut-ileti mono isci-durum" id="isci-durum" role="status" aria-live="polite" hidden></p>
@@ -27,6 +31,6 @@
   </main>
   <div id="diyalog-kok"></div>
   <footer class="imza"><span>created by Ulaş Cem Budak</span><span class="imza-alt">startup builder and developer</span></footer>
-  <script src="app.js"></script>
+  <script src="app.js?v=202af3de8e3b"></script>
 </body>
 </html>
