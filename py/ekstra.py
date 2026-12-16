@@ -325,7 +325,8 @@ def _seri(df: pd.DataFrame, kolon: str) -> np.ndarray:
     return s.dropna().to_numpy(float)
 
 
-def _adf_test_denklemi(z: np.ndarray, gecikme: int, regresyon: str, ad: str, derece: int, etiket: list | None) -> dict:
+def _adf_test_denklemi(z: np.ndarray, gecikme: int, regresyon: str, ad: str, derece: int,
+                       etiket: list | None, *, artik_dahil=False) -> dict:
     """
     EViews "Augmented Dickey-Fuller Test Equation": D(z) bağımlı; z(-1), gecikmeli farklar, C, @TREND("ilk gözlem").
     Örneklem seçilen gecikme kadar kısalır. Satır sırası EViews'teki gibi: z(-1), D(z(-j)), C, @TREND.
@@ -352,28 +353,84 @@ def _adf_test_denklemi(z: np.ndarray, gecikme: int, regresyon: str, ad: str, der
     if regresyon == "ct":
         ek.append(np.arange(ilk_gozlem, ilk_gozlem + n, dtype=float)); ek_ad.append(f'@TREND("{etiket[0] if etiket else 1}")')
     # hesap._regresyon_ozeti sabit sütunu başta arar: C önde hesaplanır, tabloda EViews sırasına konur
-    o = hesap._regresyon_ozeti(y, np.column_stack(ek + sut), ek_ad + adlar)
+    X = np.column_stack(ek + sut)
+    o = hesap._regresyon_ozeti(y, X, ek_ad + adlar)
     sira = adlar + ek_ad
     kats = sorted(o["katsayilar"], key=lambda k: sira.index(k["ad"]))
     bas = etiket[ilk_gozlem] if etiket and len(etiket) > ilk_gozlem else str(ilk_gozlem + 1)
     son = etiket[-1] if etiket else str(len(z) + derece)
-    return {"bagimli": bagimli, "katsayilar": kats, "ozet": o["ozet"], "gozlem": o["gozlem"],
-            "ornek_bas": bas, "ornek_son": son}
+    sonuc = {"bagimli": bagimli, "katsayilar": kats, "ozet": o["ozet"], "gozlem": o["gozlem"],
+             "ornek_bas": bas, "ornek_son": son}
+    if artik_dahil:
+        sonuc["_artik"] = y - X @ np.array([k["katsayi"] for k in o["katsayilar"]])
+    return sonuc
+
+
+def _phillips_perron(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad):
+    """PP Z-tau, Guide II (42.13). DF denkleminde gecikmeli fark yoktur.
+    Bant kuralı Newey-West sabit, Bartlett ağırlıkları 1-j/(L+1).
+    """
+    from statsmodels.tsa.adfvalues import mackinnoncrit, mackinnonp
+
+    try:
+        with np.errstate(invalid="raise", over="raise", divide="raise"):
+            d = _adf_test_denklemi(x, 0, regresyon, kolon, derece, etiketler, artik_dahil=True)
+            n, u = d["gozlem"], d.pop("_artik")
+            lag = math.floor(4*(n/100)**(2/9))
+            # Varyanslar n ile, DF regresyonunun standart hatası n-k ile hesaplanır.
+            ham = float(u @ u)/n
+            if ham <= np.finfo(float).eps*np.mean(np.diff(x)**2):
+                raise VeriHatasi("PP test denkleminde artık varyansı sıfıra çok yakın.")
+            uzun = ham + 2*sum((1-j/(lag+1))*float(u[j:] @ u[:-j])/n for j in range(1, lag+1))
+            if uzun <= 0 or not math.isfinite(uzun):
+                raise VeriHatasi("PP için geçerli bir uzun dönem varyansı hesaplanamadı.")
+            ilk = d["katsayilar"][0]
+            duzeltme = (uzun-ham)*n*ilk["se"]/(2*d["ozet"]["ser"])
+            st = (math.sqrt(ham)*ilk["t"] - duzeltme)/math.sqrt(uzun)
+            if not math.isfinite(st):
+                raise VeriHatasi("PP test istatistiği hesaplanamadı.")
+    except VeriHatasi:
+        raise
+    except (ValueError, np.linalg.LinAlgError, ArithmeticError) as exc:
+        raise VeriHatasi("PP test denklemi tahmin edilemedi. Seriyi ve deterministik terimleri kontrol et.") from exc
+    prob = float(mackinnonp(st, regression=regresyon, N=1))
+    kritik = mackinnoncrit(regression=regresyon, N=1, nobs=n)
+    karar = "Birim kök reddedildi." if prob < .05 else "Birim kök reddedilemedi."
+    return {
+        "test": "pp", "ad": "Phillips-Perron (PP)", "seri": kolon, "duzey": duzey_ad,
+        "regresyon": reg_ad, "denklem": d, "h0": "H0: serinin birim kökü var (durağan değil)",
+        "istatistik": float(st), "p": prob, "gecikme": lag, "en_cok_gecikme": None,
+        "gozlem": n, "kritik": dict(zip(("1%", "5%", "10%"), map(float, kritik))),
+        "ham_varyans": ham, "uzun_varyans": uzun, "karar": "durağan" if prob < .05 else "durağan değil",
+        "yorum": f"{kolon} ({duzey_ad}): p = {hesap._tr(prob, 3)}. {karar}",
+        "not": "Newey–West sabit bant kuralı ve Bartlett ağırlıkları kullanıldı. Otomatik bant seçimi farklı sonuç verebilir.",
+    }
 
 
 def birim_kok(df: pd.DataFrame, kolon: str, test: str = "adf", derece: int = 0, regresyon: str = "c",
               etiketler: list | None = None) -> dict:
     from statsmodels.tsa.stattools import adfuller, kpss
-    if test not in ("adf", "kpss"):
+    if test not in ("adf", "kpss", "pp"):
         raise VeriHatasi("Test tanınmadı.")
     if derece not in (0, 1, 2):
         raise VeriHatasi("Fark derecesi 0, 1 ya da 2 olmalı.")
     if regresyon not in ("c", "ct", "n") or (test == "kpss" and regresyon == "n"):
         raise VeriHatasi("Bu test için geçerli bir deterministik terim seç.")
     x = _fark_al(_seri(df, kolon), derece)
-    if etiketler is not None:
+    if etiketler is not None or test == "pp":
         dolu = pd.to_numeric(df[kolon], errors="coerce").notna().to_numpy()
-        etiketler = [e for e, d in zip(etiketler, dolu) if d] if len(etiketler) == len(dolu) else None
+        if etiketler is not None:
+            etiketler = [e for e, d in zip(etiketler, dolu) if d] if len(etiketler) == len(dolu) else None
+        if test == "pp":
+            # İç boşluklardan iki ayrı dönemi bitişik sayarak fark üretme.
+            if np.any(np.diff(np.flatnonzero(dolu)) != 1) or (
+                    pd.api.types.is_integer_dtype(df.index) and np.any(np.diff(df.index[dolu]) != 1)):
+                raise VeriHatasi("PP testi için arada eksik gözlem olmayan kesintisiz bir dönem seç.")
+            if not np.isfinite(x).all():
+                raise VeriHatasi("PP testi sonlu sayısal gözlemler gerektirir.")
+            if etiketler:
+                from cekirdek import donem_kontrol
+                donem_kontrol(etiketler)
     T = len(x)
     if T < 15:
         raise VeriHatasi(f"Gözlem sayısı ({T}) birim kök testi için çok az. En az 15 gözlem gerekir.")
@@ -383,6 +440,8 @@ def birim_kok(df: pd.DataFrame, kolon: str, test: str = "adf", derece: int = 0, 
     reg_ad = {"c": "sabit", "ct": "sabit ve trend", "n": "hiçbiri"}[regresyon]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
+        if test == "pp":
+            return _phillips_perron(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad)
         if test == "adf":
             ntrend = {"c": 1, "ct": 2, "n": 0}[regresyon]
             izin = int(math.ceil(T / 2.0 - 1 - ntrend)) - 1   # statsmodels: maxlag < T/2 - 1 - ntrend

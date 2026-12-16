@@ -544,3 +544,18 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
 .hazir-model code { padding: 8px 12px; }
 @media (max-width: 899px) { .giris .iki > div:last-child { order: -1; } .hazir-model { margin-top: var(--bosluk-4); } }
 .dosya-notu { margin-top: var(--bosluk-3); color: var(--renk-murekkep-3); }
+
+.zaman-ornek { padding-top: var(--bosluk-5); border-top: var(--cizgi) solid var(--renk-cizgi-2); }
+.ders-giris, .ders-ozet { max-width: 84ch; line-height: var(--satir-govde); overflow-wrap: anywhere; }
+.ders-ozet { display: grid; gap: var(--bosluk-2); padding: var(--bosluk-4); background: var(--renk-kagit-2); }
+.ders-ozet h2 { font: var(--kalinlik-kalin) var(--boyut-5)/1.1 var(--yazi-dar); }
+.ders-ozet ul { padding: 0; list-style: none; }
+.ders-ozet li { font-variant-numeric: tabular-nums; }
+.ders-ozet p:last-child { font-size: var(--boyut-2); color: var(--renk-murekkep-2); }
+.zaman-ornek .arac { gap: var(--bosluk-2); margin-top: 0; }
+@media (max-width: 699px) {
+  .gor-icerik, .pencere { scroll-margin-top: calc(2 * var(--olcu-ust-cubuk) + var(--bosluk-4)); }
+  .gor-alan:has(#a-p, #a-q) { flex: 1 1 42%; min-width: 0; }
+  .gor-alan #a-q { min-width: 0; width: 100%; }
+  .ders-giris { font-size: var(--boyut-3); }
+}

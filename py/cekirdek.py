@@ -31,7 +31,7 @@ ENCOK_VERI = 20
 
 ORNEKLER = {
     "tuketim": {"ad": "Tüketim fonksiyonu", "dosya": "ornek.xlsx",
-                "not": "Sentetik örnek veri, 60 çeyrek. Testlerin hepsi geçer."},
+                "not": "Sentetik örnek veri, 60 çeyrek. Tüketim, gelir ve faizle LS veya ARDL tahmin et."},
     "talep": {"ad": "Talep fonksiyonu", "dosya": "ornek2.xlsx",
               "not": "Sentetik örnek veri, 60 çeyrek. Hata terimleri birbirine bağlı."},
     "pwt": {"ad": "Türkiye, Cobb-Douglas (Penn World Table 11.0)", "dosya": "pwt-turkiye.xlsx",
@@ -183,6 +183,36 @@ def donem_kontrol(etiketler):
         once = (tur, deger + 1)
 
 
+def zaman_kontrol(v, etiketler, bolum):
+    """Seri aralığındaki dönem sırasını, dönem rolü bozulmuşsa da kontrol et."""
+    def incele(tarih):
+        # Excel'den gelen ay başları YYYY-MM biçiminde olabilir.
+        aylar = [re.fullmatch(r"(\d{4})[-/](\d{1,2})", z) for z in tarih]
+        if aylar and all(aylar):
+            ay = np.array([int(m[2]) for m in aylar])
+            deger = np.array([int(m[1]) for m in aylar])*12 + ay
+            fark = np.diff(deger)
+            if np.any((ay < 1) | (ay > 12)) or (
+                    len(fark) and (fark[0] not in (1, 3, 12) or np.any(fark != fark[0]))):
+                raise hesap.VeriHatasi("Aylar tekrarlı veya aralıklı. Kesintisiz, artan dönemler seç.")
+            return
+        # Satır numaraları ve günlük tarihler için belirli bir dönem sıklığı varsayma.
+        desen = r"\d{4}(?:[MQ]\d{1,2})?"
+        if any(re.fullmatch(desen, z, re.I) for z in tarih):
+            if not all(re.fullmatch(desen, z, re.I) for z in tarih):
+                raise hesap.VeriHatasi("Eksik veya geçersiz dönem var. Dönem sütununu kontrol et.")
+            donem_kontrol(tarih)
+
+    if veri_turu_bul(v) == "zaman":
+        incele(etiketler[bolum])
+        return
+    # Tekrarlı veya azalan dönem sütunları workfile'da dönem rolünü
+    # kaybedebilir. Bunları sessizce 1, 2, ... olarak kabul etme.
+    for c in v["df"]:
+        if str(c).upper() in hesap._DONEM_ADLARI and c not in v["turetilen"]:
+            incele([hesap._etiket_yaz(z) for z in v["df"][c].iloc[bolum]])
+
+
 def excel_kopyasi(v):
     """Workfile içindeki tüm satırların değerlerini yeni, makrosuz bir çalışma kitabına yaz."""
     from openpyxl import Workbook
@@ -331,6 +361,9 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
     if yol == "/api/grup":
         import grup
         return 200, grup.calistir(veri_al(g), g)
+    if yol == "/api/ardl":
+        import ardl
+        return 200, ardl.calistir(veri_al(g), g)
     if yol == "/api/panel":
         import panel
         v = veri_al(g)
@@ -549,7 +582,13 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         raise hesap.VeriHatasi("Birim kök testi için tek bir kesitin zaman serisini aç.")
     if yol == "/api/birimkok":
         v = veri_al(g)
+        if v.get("yapi") == "kesit":
+            raise hesap.VeriHatasi("Birim kök testi için zaman serisi verisi aç.")
         et = wf_etiketler(v)
+        if g.get("test") == "pp":
+            sira = np.flatnonzero(v["maske"]) if v["maske"] is not None else np.arange(len(et))
+            if len(sira):
+                zaman_kontrol(v, et, slice(sira[0], sira[-1]+1))
         if v["maske"] is not None:
             et = [e for e, m in zip(et, v["maske"]) if m]
         sonuc = ekstra.birim_kok(analiz(v), g.get("seri"), g.get("test") or "adf",

@@ -123,7 +123,7 @@
     const p = { id: 'p' + durum.sayac, tur, alanlar: o.alanlar || {}, raporlar: {}, ad: (o && o.ad) || 'UNTITLED', gorunum: (o && o.gorunum) || null };
     if (tur === 'denklem') Object.assign(p, { spec: o.spec, yontem: o.yontem || 'ls', araclar: o.araclar || '', aracSabit: o.aracSabit !== false, ikiliTur: o.ikiliTur || 'probit', archQ: o.archQ || 1, garchP: o.garchP === undefined ? 1 : o.garchP, kov: o.kov || 'ols', orneklem: o.orneklem || '', ayar: Object.assign({ bg: 2, arch: 1, reset: 1 }, o.ayar || {}), chow: o.chow === undefined ? null : o.chow, het: o.het || 'bpg', gorunum: p.gorunum || 'cikti', sonuc: null, halka: null, wald: { metin: '', sonuc: null, hata: null } });
     if (tur === 'seri' || tur === 'grup') Object.assign(p, { adlar: o.adlar, veri: null, gorunum: p.gorunum || (tur === 'seri' ? 'tablo' : 'tablo'), kok: { test: 'adf', derece: 0, reg: 'c', sonuc: null, hata: null } });
-    if (tur === 'panel') p.spec = o.spec || '';
+    if (tur === 'panel' || tur === 'ardl') p.spec = o.spec || '';
     return p;
   }
   function pencereEkle(p) {
@@ -183,6 +183,7 @@
         <button type="button" class="dugme ana" data-e="dy-denklem" title="Seçili serilerle Equation Estimation penceresini aç">Denklem</button>
         <button type="button" class="dugme ince" data-e="ac-grup"${n ? '' : ' disabled'} title="Seçili serileri grup olarak aç">Grup</button>
         <button type="button" class="dugme ince" data-e="ac-seri"${n === 1 ? '' : ' disabled'} title="Tek seri seçiliyken açar">Seri</button>
+        ${!v.panel && v.yapi !== 'kesit' ? '<button type="button" class="dugme ince" data-e="ardl-ac" title="Kısa ve uzun dönem ilişkilerini incele">ARDL</button>' : ''}
         <button type="button" class="dugme ince" data-e="panel-ac">Panel</button>
         <button type="button" class="dugme ince" data-e="dy-genr" title="Yeni seri üret (series)">Genr</button>
         <button type="button" class="dugme ince" data-e="dy-sample" title="Örneklemi ayarla (smpl)">Sample</button>
@@ -208,6 +209,7 @@
     else if (!p) govde = `<div class="bos"><h2>Pencere yok</h2><p>Soldaki listeden serilere sırayla dokun (ilk seçtiğin bağımlı olur) ve <b>Denklem</b>'e bas. Ya da yukarıdaki komut satırına yaz: <code>ls ${esc(ornekSpec())}</code></p></div>`;
     else if (p.tur === 'denklem') govde = denklemPenceresi(p);
     else if (p.tur === 'seri' || p.tur === 'grup') govde = seriPenceresi(p);
+    else if (p.tur === 'ardl') govde = ardlPenceresi(p);
     else if (p.tur === 'panel') govde = panelPenceresi(p);
     else govde = katsayiPenceresi();
     kok.innerHTML = sekmeler + `<div class="pen-govde">${govde}</div>`;
@@ -219,7 +221,7 @@
     if (p && (p.tur === 'seri' || p.tur === 'grup') && !p.veri && !p.yukleniyor) seriVerisiAl(p);
   }
   function pencereBasligi(p) {
-    return { panel: '', denklem: 'Equation: ', seri: 'Series: ', grup: 'Group: ', katsayi: 'Coef: ' }[p.tur] + (p.tur === 'seri' ? evAd(p.adlar[0]) : p.tur === 'katsayi' ? 'C' : p.ad);
+    return { ardl: '', panel: '', denklem: 'Equation: ', seri: 'Series: ', grup: 'Group: ', katsayi: 'Coef: ' }[p.tur] + (p.tur === 'seri' ? evAd(p.adlar[0]) : p.tur === 'katsayi' ? 'C' : p.ad);
   }
   function ornekSpec() {
     if (durum.veri.ornek && seriVar('GETIRI')) return 'getiri c piyasa';
@@ -638,12 +640,18 @@
   // Tanı testleri, öngörü ve çok değişkenli modeller aynı form ve kart yapısını kullanır.
   const GRUP_ANALIZ = [
     { k: 'granger', ad: 'Granger Causality' }, { k: 'var', ad: 'Vector Autoregression' },
+    { k: 'lags', ad: 'VAR Lag Order Selection' },
+    { k: 'irf', ad: 'Impulse Response' }, { k: 'fevd', ad: 'Variance Decomposition' },
     { k: 'eg', ad: 'Engle-Granger' }, { k: 'johansen', ad: 'Johansen Cointegration' },
+    { k: 'vecm', ad: 'Vector Error Correction (VECM)' },
   ];
   const PANEL_ANALIZ = [
     { k: 'fe', ad: 'Fixed Effects' }, { k: 're', ad: 'Random Effects' },
     { k: 'hausman', ad: 'Hausman Test' },
   ];
+  function sayilar(alt, ust) {
+    return Array.from({ length: Math.max(0, ust - alt + 1) }, (_, i) => [alt + i, alt + i]);
+  }
   function analizGorunumu(p) {
     const k = p.gorunum, a = p.alanlar[k] || {}, s = p.raporlar[k] || {};
     const alan = (ad, baslik, deger, ipucu = '') => `<div class="alan gor-alan${ad === 'spec' || ad === 'terimler' ? ' genis' : ''}"><label for="a-${ad}">${baslik}</label>
@@ -658,10 +666,32 @@
     } else if (k === 'testadd' || k === 'testdrop') {
       giris = alan('terimler', k === 'testadd' ? 'Eklenecek değişkenler' : 'Çıkarılacak değişkenler', '', 'Terimleri boşlukla ayır');
       not = 'Aynı gözlemlerle klasik F ve olabilirlik oranı testi yapılır. Açık denklem değişmez.';
+    } else if (p.tur === 'ardl') {
+      giris = alan('spec', 'Denklem · önce bağımlı seri', p.spec, 'y c x1 x2')
+        + secenek('secim', 'Gecikme seçimi', [['sabit', 'Elle belirle'], ['aic', 'Otomatik · AIC'], ['sic', 'Otomatik · SIC']], 'sabit')
+        + secenek('p', 'p · bağımlı seri', sayilar(1, 12), 1)
+        + alan('q', 'q · açıklayıcı seriler', '1', '1 veya 1,2')
+        + secenek('case', 'Sabit ve trend', [[1, '1 · Sabit ve trend yok'], [2, '2 · Kısıtlı sabit'], [3, '3 · Serbest sabit'], [4, '4 · Serbest sabit, kısıtlı trend'], [5, '5 · Serbest sabit ve trend']], 3)
+        + alan('orneklem', 'Örneklem', '', durum.veri.orneklem_metin);
+      not = 'q için 0–12 arasında bir sayı veya her seri için virgülle ayrılmış değerler yaz. Otomatik seçimde p ve q üst sınırdır. 1. seçenekte denklemden c’yi çıkar. I(2) serilerle sınır testi kullanma.';
     } else if (p.tur === 'grup') {
-      const alt = k === 'eg' || k === 'johansen' ? 0 : 1;
-      giris = secenek('gecikme', alt ? 'Gecikme sayısı' : 'Farkların gecikme sayısı', Array.from({length: 13 - alt}, (_, i) => [i + alt, i + alt]), 1 + alt);
-      not = 'Örneklem · ' + durum.veri.orneklem_metin + ' · Sabit terim dahil. Seriler zaman sırasıyla ve kesintisiz olmalı.';
+      const fark = ['eg', 'johansen', 'vecm'].includes(k);
+      const j = p.raporlar.johansen;
+      const ilk = k === 'vecm' ? (p.alanlar.johansen?.gecikme ?? 1) : k === 'lags' ? 4 : fark ? 1 : 2;
+      giris = secenek('gecikme', k === 'lags' ? 'En yüksek gecikme' : fark ? 'Farkların gecikme sayısı' : k === 'granger' ? 'Gecikme sayısı' : 'VAR gecikme sayısı', sayilar(fark ? 0 : 1, 12), ilk);
+      not = 'Örneklem · ' + durum.veri.orneklem_metin + ' · Sabit terim dahil. ';
+      if (k === 'vecm') {
+        const r = j?.iz_rank === j?.maks_rank ? j?.iz_rank : null;
+        giris += secenek('rank', 'Eşbütünleşme sayısı (rank)', sayilar(1, p.adlar.length - 1), r > 0 && r < p.adlar.length ? r : 1);
+        not += j?.baslik ? `Johansen (%5, ${p.alanlar.johansen.gecikme} fark gecikmesi) · Trace ${j.iz_rank}, Max-Eigen ${j.maks_rank}. ` : 'Önce Johansen testiyle rank değerini kontrol et. ';
+        not += 'Aynı fark gecikmesini kullan. Rank sıfır veya seri sayısına eşitse bu VECM uygun olmaz.';
+      } else if (k === 'irf' || k === 'fevd') {
+        giris += secenek('ufuk', 'Dönem sayısı', sayilar(1, 100), 10);
+        if (k === 'irf') giris += secenek('sh', 'Standart hatalar', [['1', 'Analitik'], ['0', 'Gösterme']], '1');
+        not += (k === 'irf' ? 'Bir standart sapmalık şokun her dönemdeki tepkisi gösterilir.' : 'Her şokun öngörü hatası varyansındaki payı yüzde olarak gösterilir.')
+          + ' Cholesky sırası seçtiğin sıradır. Sırayı değiştirmek için grubu yeniden aç.';
+      } else if (k === 'lags') not += 'Yıldız, her ölçütün aynı örneklemde seçtiği gecikmeyi gösterir. Düzey VAR(p) için VECM’de p − 1 fark gecikmesi kullanılır (p ≥ 1).';
+      else not += 'Seriler zaman sırasıyla ve kesintisiz olmalı.';
     } else {
       const liste = durum.veri.sutunlar.filter(c => !c.turetilmis).map(c => [c.ad, c.ad]);
       const yapi = durum.veri.panel || {};
@@ -673,12 +703,48 @@
     }
     let cikti = '';
     if (s.baslik) {
-      cikti = evKart(s.baslik, s.bloklar);
+      let ozet = '';
+      if (k === 'ardl') ozet = ardlOzeti(s);
+      if (k === 'vecm') ozet = `<section class="ders-ozet" aria-label="VECM özeti">
+        <h2>VECM · ${s.rank} denge ilişkisi · ${s.gozlem} gözlem</h2>
+        <p>Cointegrating Eq tablosu uzun dönem ilişkisini gösterir. Error Correction tablosundaki CointEq satırları her serinin geçmişteki denge sapmasına nasıl tepki verdiğini anlatır.</p>
+        <p>İlk denge ilişkisinin D(${esc(evAd(p.adlar[0]))}) denklemindeki katsayısı ${f(s.alpha[0][0], 6)}. İşareti ve büyüklüğü, denge denklemi için seçilen normalizasyona bağlıdır.</p></section>`;
+      cikti = ozet + evKart(s.baslik, s.bloklar);
       if (s.denklem) cikti += tahminCiktisi(s.denklem, s.denklem_baslik);
     }
     return `<form data-f="analiz" class="gor-ayar" autocomplete="off">${giris}
       <button type="submit" class="dugme ana"${s.bekle ? ' disabled' : ''}>${s.bekle ? 'Hesaplanıyor…' : 'Hesapla'}</button>
       <p class="mono analiz-not">${esc(not)}</p></form>${s.hata ? `<p class="hata" role="alert">${esc(s.hata)}</p>` : ''}${cikti}`;
+  }
+  function ardlOzeti(s) {
+    const sinir = s.f_sinir.find(x => x.yuzde === 5);
+    const yorum = {
+      reject: 'F değeri üst sınırı aşıyor. “Uzun dönemli düzey ilişkisi yoktur” hipotezi reddediliyor.',
+      retain: 'F değeri alt sınırın altında. “Uzun dönemli düzey ilişkisi yoktur” hipotezi reddedilemiyor.',
+      inconclusive: 'F değeri iki sınır arasında veya sınırda. Bu testle kesin bir karar verilemiyor.',
+    };
+    const donem = s.uzun_donem.slice(0, s.q.length).map(x => {
+      const simdi = s.katsayilar.find(b => b.ad === x.ad);
+      return simdi ? `<li><b>${esc(x.ad)}</b> · aynı dönemde ${f(simdi.katsayi, 4)} · uzun dönemde ${f(x.katsayi, 4)}</li>` : '';
+    }).join('');
+    return `<section class="ders-ozet" aria-label="ARDL özeti"><h2>${esc(s.baslik)} · ${s.gozlem} gözlem</h2>
+      <ul>${donem}</ul><p><b>F sınır testi (%5)</b> · F = ${f(s.f, 3)} · alt ${f(sinir.i0, 2)} · üst ${f(sinir.i1, 2)}</p>
+      <p>${yorum[sinir.karar]} Eşikler büyük örneklemler içindir. Uzun dönem katsayılarını yorumlamadan önce birim kökleri ve hata düzeltme sonucunu da kontrol et.</p></section>`;
+  }
+  function ardlAc(spec) {
+    const adlar = durum.secim;
+    const ornek = durum.veri.ornek && seriVar('TUKETIM') && seriVar('GELIR');
+    const denklem = spec ?? (adlar.length > 1 ? [adlar[0], 'c', ...adlar.slice(1)].join(' ') : ornek ? 'tuketim c gelir' : '');
+    const p = yeniPencere('ardl', { ad: 'ARDL', gorunum: 'ardl', spec: denklem });
+    pencereEkle(p);
+    ciz();
+    return p;
+  }
+  function ardlPenceresi(p) {
+    return `<div class="pen-bas"><div><p class="ust-yazi">ARDL · ${esc(durum.veri.ad)}</p><h1 class="pen-baslik">Kısa ve uzun dönem ilişkisi</h1></div>
+      <div class="arac"><button type="button" class="baglanti" data-e="yazdir">Yazdır</button></div></div>
+      <p class="ders-giris">ARDL, bir seriyi kendi geçmişiyle ve diğer serilerin bugünkü ve geçmiş değerleriyle açıklar. Örneğin ARDL(1,1) ile bu çeyreğin tüketimini geçen çeyreğin tüketimi, bu çeyreğin geliri ve geçen çeyreğin geliriyle tahmin edebilirsin.</p>
+      <div class="gor-icerik">${analizGorunumu(p)}</div>`;
   }
   function panelAc() {
     const v = durum.veri;
@@ -707,12 +773,20 @@
       p.raporlar = {};
     } else if (p.tur === 'grup') {
       g.adlar = p.adlar;
-      g.gecikme = Number(g.gecikme);
+      for (const ad of ['gecikme', 'rank', 'ufuk']) if (ad in g) g[ad] = Number(g[ad]);
+      if ('sh' in g) g.sh = g.sh === '1';
+    } else if (p.tur === 'ardl') {
+      p.spec = g.spec;
+      g.p = Number(g.p);
+      g.case = Number(g.case);
+      const q = String(g.q).split(',').map(x => /^\d+$/.test(x.trim()) ? Number(x) : null);
+      g.q = q.length === 1 ? q[0] : q;
     } else {
       Object.assign(g, { spec: p.spec, orneklem: p.orneklem, denklem_adi: p.ad, kovaryans: p.kov, dinamik: g.dinamik === '1' });
     }
     const bekle = { bekle: true };
     p.raporlar[islem] = bekle;
+    ileti("Hesaplanıyor…");
     ciz();
     try {
       const r = await yolla('/api/' + yol, g);
@@ -759,9 +833,9 @@
   function birimKokGorunumu(p) {
     const k = p.kok;
     const secim = (id, d, sec_, sec2) => `<select id="${id}" data-d="kok" data-k="${d}">${sec_.map(([v, a]) => `<option value="${v}"${String(v) === String(sec2) ? ' selected' : ''}>${a}</option>`).join('')}</select>`;
-    const regler = [['c', 'Intercept'], ['ct', 'Trend and intercept']].concat(k.test === 'adf' ? [['n', 'None']] : []);
+    const regler = [['c', 'Intercept'], ['ct', 'Trend and intercept']].concat(k.test !== 'kpss' ? [['n', 'None']] : []);
     return `<form class="gor-ayar" data-f="kok">
-        <div class="alan gor-alan"><label for="k-test">Test type</label>${secim('k-test', 'test', [['adf', 'Augmented Dickey-Fuller'], ['kpss', 'Kwiatkowski-Phillips-Schmidt-Shin']], k.test)}</div>
+        <div class="alan gor-alan"><label for="k-test">Test type</label>${secim('k-test', 'test', [['adf', 'Augmented Dickey-Fuller'], ['pp', 'Phillips-Perron'], ['kpss', 'Kwiatkowski-Phillips-Schmidt-Shin']], k.test)}</div>
         <div class="alan gor-alan"><label for="k-derece">Test for unit root in</label>${secim('k-derece', 'derece', [[0, 'Level'], [1, '1st difference'], [2, '2nd difference']], k.derece)}</div>
         <div class="alan gor-alan"><label for="k-reg">Include in test equation</label>${secim('k-reg', 'reg', regler, k.reg)}</div>
         <button type="submit" class="dugme ince">Testi çalıştır</button></form>
@@ -769,8 +843,9 @@
   }
   function adfDenklemKarti(r) {
     const d = r.denklem, z = r.zaman || {};
-    return evKart('Augmented Dickey-Fuller Test Equation', [
-      { ust: ['Augmented Dickey-Fuller Test Equation', `Dependent Variable: ${d.bagimli}`, 'Method: Least Squares', `Date: ${z.tarih || ''}   Time: ${z.saat || ''}`,
+    const baslik = r.test === 'pp' ? 'Phillips-Perron Test Equation' : 'Augmented Dickey-Fuller Test Equation';
+    return evKart(baslik, [
+      { ust: [baslik, `Dependent Variable: ${d.bagimli}`, 'Method: Least Squares', `Date: ${z.tarih || ''}   Time: ${z.saat || ''}`,
         `Sample (adjusted): ${d.ornek_bas} ${d.ornek_son}`, `Included observations: ${d.gozlem} after adjustments`] },
       { kat: evKatSatirlari(d.katsayilar) }, { iki: evAltSatirlari(d.ozet) }]);
   }
@@ -778,6 +853,13 @@
     const sa = [evAd(ad), `D(${evAd(ad)})`, `D(${evAd(ad)},2)`][k.derece];
     const exo = { c: 'Constant', ct: 'Constant, Linear Trend', n: 'None' }[k.reg];
     const kr = (y) => fEv(r.kritik[y]);
+    if (r.test === 'pp') {
+      return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Bandwidth: ${r.gecikme} (Newey-West fixed) using Bartlett kernel`] },
+        { tablo: { bas: ['', 'Adj. t-Stat', 'Prob.*'], satir: [['Phillips-Perron test statistic', fEv(r.istatistik), fEv(r.p, 4)], ['Test critical values:  1% level', kr('1%'), ''], ['5% level', kr('5%'), ''], ['10% level', kr('10%'), '']] } },
+        { ust: ['*MacKinnon (1994) one-sided p-values.'] },
+        { tablo: { bas: ['', 'Variance'], satir: [['Residual variance (no correction)', fEv(r.ham_varyans)], ['HAC corrected variance (Bartlett kernel)', fEv(r.uzun_varyans)]] } }])
+        + (r.denklem ? adfDenklemKarti(r) : '') + `<p class="mono">${esc(r.not)}</p>`;
+    }
     if (r.test === 'adf') {
       return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Lag Length: ${r.gecikme} (Automatic - based on SIC, maxlag=${r.en_cok_gecikme})`] },
         { tablo: { bas: ['', 't-Statistic', 'Prob.*'], satir: [['Augmented Dickey-Fuller test statistic', fEv(r.istatistik), fEv(r.p, 4)], ['Test critical values:  1% level', kr('1%'), ''], ['5% level', kr('5%'), ''], ['10% level', kr('10%'), '']] } },
@@ -854,7 +936,12 @@
           ${giris ? `<section class="hazir-model"><h3 class="et">İlk deneme · 60 çeyrek</h3>
           <h2>Tüketim, gelir ve faiz</h2><p>Tüketim fonksiyonunu tahmin et. Katsayılar ve tanı testleri aynı pencerede açılır.</p>
           <code>ls tuketim c gelir faiz</code>
-          <button type="button" class="dugme ana" data-e="ilk-model">Hazır denklemi çalıştır</button></section>` : ''}</div></div>
+          <button type="button" class="dugme ana" data-e="ilk-model">Hazır denklemi çalıştır</button></section>
+          <section class="hazir-model zaman-ornek"><h3 class="et">Zaman serileri</h3>
+          <h2>Gelirdeki artış tüketime ne zaman yansır?</h2>
+          <p>ARDL ile aynı çeyreği ve uzun dönemi karşılaştır. VECM ile Türkiye örneğinde üç serinin birlikte nasıl değiştiğini incele.</p>
+          <div class="arac"><button type="button" class="dugme ince" data-e="ilk-ardl">ARDL örneğini çalıştır</button>
+          <button type="button" class="dugme ince" data-e="ilk-vecm">VECM örneğini çalıştır</button></div></section>` : ''}</div></div>
       ${durum.veriHata ? `<p class="hata" role="alert">${esc(durum.veriHata)}</p>` : ''}</div>`;
   }
   async function ornekleriDoldur() {
@@ -957,7 +1044,7 @@
   }
 
   // ---------------------------------------------------------------- komut satırı
-  const KOMUTLAR = 'Desteklenen komutlar: ls, tsls (… @ araçlar), logit, probit, binary(d=l), arch(1,1), equation ad.ls, testadd, testdrop, forecast, series / genr, smpl, show, delete.';
+  const KOMUTLAR = 'Desteklenen komutlar: ls, tsls (… @ araçlar), logit, probit, binary(d=l), arch(1,1), ardl(1,1), equation ad.ls, testadd, testdrop, forecast, series / genr, smpl, show, delete.';
   async function komutCalistir(ham) {
     const m = ham.trim();
     if (!m) return;
@@ -977,6 +1064,11 @@
           const [ad, ...aralik] = r[3].trim().split(/\s+/);
           await analizCalistir(p, k === 'forecast' ? { ad, aralik: aralik.join(' ') || p.orneklem, dinamik: '0' } : { terimler: r[3] });
         }
+      }
+      else if ((r = m.match(/^ardl(?:\s*\(\s*(\d+)\s*,\s*(\d+(?:\s*,\s*\d+)*)\s*\))?\s+(.+)$/i))) {
+        const p = Number(r[1] ?? 1);
+        if (p < 1 || p > 12) throw new Error('p için 1–12 arasında bir tam sayı seç.');
+        await analizCalistir(ardlAc(r[3]), { spec: r[3], p, q: r[2] ?? '1', case: 3, secim: 'sabit', orneklem: '' });
       }
       else if ((r = m.match(/^ls\s+(.+)$/i))) await denklemAc({ spec: r[1] }, true);
       else if ((r = m.match(/^equation\s+([A-Za-z_]\w{0,23})\s*\.\s*ls\s+(.+)$/i))) await denklemAc({ ad: evAd(r[1]), spec: r[2] }, true);
@@ -1010,11 +1102,32 @@
   }
 
   // ================================================================ olaylar (tek yerden)
+  async function dersOrnegi(tur, el) {
+    if (durum.yukleniyor || durum.veri) return;
+    el.disabled = true;
+    el.textContent = 'Hesaplanıyor…';
+    await veriYukle(tur === 'vecm' ? '/api/ornek/pwt' : '/api/ornek/tuketim');
+    if (!durum.veri || durum.veriHata) return;
+    if (tur === 'vecm') {
+      const p = yeniPencere('grup', { adlar: ['GSYH', 'SERMAYE', 'ISGUCU'], gorunum: 'johansen' });
+      pencereEkle(p);
+      await analizCalistir(p, { gecikme: 2 });
+      const j = p.raporlar.johansen;
+      if (aktifPencere() !== p || p.gorunum !== 'johansen' || j?.iz_rank !== 1 || j.maks_rank !== 1) return;
+      p.gorunum = 'vecm';
+      await analizCalistir(p, { gecikme: 2, rank: 1 });
+    } else {
+      await komutCalistir(tur === 'ardl' ? 'ardl(1,1) tuketim c gelir' : 'ls tuketim c gelir faiz');
+    }
+    if (window.innerWidth < 900) $('pencere').scrollIntoView({ block: 'start' });
+    else window.scrollTo(0, 0);
+  }
   const eylemler = {
     'ana-sayfa': (el, e) => {
       e.preventDefault();
       if (durum.veri && !window.confirm('Ana sayfaya dönersen açık veri ve pencereler kapanır. Devam edilsin mi?')) return;
       Object.assign(durum, { veri: null, secim: [], pencereler: [], aktif: null, diyalog: null, veriHata: null });
+      if (['#ardl', '#vecm'].includes(location.hash)) history.replaceState(null, '', location.href.split('#')[0]);
       ileti(null);
       $('komut').value = '';
       durum.komut.gecmis = [];
@@ -1023,16 +1136,10 @@
       ciz(); window.scrollTo(0, 0);
     },
     'dy-veri': () => { durum.veriHata = null; durum.diyalog = { tur: 'veri' }; ciz(); },
-    'ilk-model': async (el) => {
-      if (durum.yukleniyor) return;
-      el.disabled = true;
-      el.textContent = 'Hesaplanıyor…';
-      await veriYukle('/api/ornek/tuketim');
-      if (durum.veri && !durum.veriHata) {
-        await komutCalistir('ls tuketim c gelir faiz');
-        $('pencere').scrollIntoView({ block: 'start' });
-      }
-    },
+    'ilk-model': el => dersOrnegi('ls', el),
+    'ilk-ardl': el => dersOrnegi('ardl', el),
+    'ilk-vecm': el => dersOrnegi('vecm', el),
+    'ardl-ac': () => { ardlAc(); $('pencere').scrollIntoView({ block: 'start' }); },
     'panel-ac': panelAc,
     excel: async (el) => {
       el.disabled = true;
@@ -1132,12 +1239,17 @@
     const form = e.target.form, p = aktifPencere();
     if (form?.dataset.f !== 'analiz' || !p) return;
     const alanlar = Object.fromEntries(new FormData(form));
+    if (durum.komut.hata) {
+      ileti(null);
+      $('komut-ileti').textContent = '';
+      $('komut-ileti').classList.remove('hata-ileti');
+    }
     if (p.tur === 'panel') {
       for (const g of PANEL_ANALIZ) p.alanlar[g.k] = alanlar;
     } else p.alanlar[p.gorunum] = alanlar;
     if (p.tur === 'panel') p.raporlar = {};
     else delete p.raporlar[p.gorunum];
-    form.parentElement.querySelectorAll('.ev-kart,.hata').forEach(el => el.remove());
+    form.parentElement.querySelectorAll('.ev-kart,.hata,.ders-ozet').forEach(el => el.remove());
     kaydet();
   });
   document.addEventListener('change', async (e) => {
@@ -1243,7 +1355,13 @@
   }
 
   // ---------------------------------------------------------------- başlat
-  geriYukle().then(ciz, ciz);
+  geriYukle().then(() => {
+    ciz();
+    if (!durum.veri && ['#ardl', '#vecm'].includes(location.hash)) {
+      const tur = location.hash.slice(1);
+      dersOrnegi(tur, document.querySelector(`[data-e="ilk-${tur}"]`));
+    }
+  }, ciz);
   if (!TARAYICI) istek('/api/surum').catch(() => {
     $('isci-durum').textContent = 'Eski sunucu açık. Yeni işlemler için Ekonometri-Demo klasöründeki Ekonometri Aç.command dosyasını başlat.';
     $('isci-durum').hidden = false;

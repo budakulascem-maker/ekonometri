@@ -79,6 +79,46 @@ def _granger(a, adlar, p, tarih, aralik):
         _tablo(["Null Hypothesis:", "Obs", "F-Statistic", "Prob."], satir)])
 
 
+def _gecikme_sec(a, adlar, p, tarih, aralik):
+    """EViews 12 Guide II s. 849. Tüm modellerde aynı gözlemler ve bir sabit kullanılır."""
+    n, m = len(a)-p, len(adlar)
+    _yeter(n, m*p + m)
+    sonuc, onceki = [], None
+    lr_secim = 0
+    for j in range(p+1):
+        k = 1 + m*j
+        u = _reg(_gecikmeler(a, j)[p-j:], a[p:])[2]
+        # QR üzerinden log determinant, düzeyleri çok farklı serilerde de kararlı.
+        r = _qr(u)[1]
+        logdet = float(2*np.sum(np.log(np.abs(np.diag(r)))) - m*np.log(n))
+        ll = -n/2 * (m*(1+np.log(2*np.pi)) + logdet)
+        lr = None if j == 0 else max(0., (n-k)*(onceki-logdet))
+        if j and stats.chi2.sf(lr, m*m) < .05:
+            lr_secim = j
+        onceki = logdet
+        sonuc.append(dict(lag=j, ll=ll, lr=lr,
+                          fpe=np.exp(logdet+m*np.log((n+k)/(n-k))),
+                          aic=(-2*ll+2*m*k)/n, sic=(-2*ll+np.log(n)*m*k)/n,
+                          hq=(-2*ll+2*np.log(np.log(n))*m*k)/n))
+    secim = {ad: int(np.argmin([row[ad] for row in sonuc])) for ad in ("fpe", "aic", "sic", "hq")}
+    secim["lr"] = lr_secim
+    satir = []
+    for row in sonuc:
+        j = row["lag"]
+        satir.append([j, f_ev(row["ll"])] + [
+            ("NA" if row[ad] is None else f_ev(row[ad])) + (" *" if j == secim[ad] else "")
+            for ad in ("lr", "fpe", "aic", "sic", "hq")])
+    baslik = "VAR Lag Order Selection Criteria"
+    return dict(baslik=baslik, gozlem=n, secim=secim, sonuclar=sonuc, bloklar=[
+        {"ust": [baslik, "Endogenous variables: " + " ".join(adlar), "Exogenous variables: C",
+                 tarih, "Sample (adjusted): " + aralik(p), f"Included observations: {n}"]},
+        _tablo(["Lag", "LogL", "LR", "FPE", "AIC", "SC", "HQ"], satir),
+        {"ust": ["* indicates lag order selected by the criterion",
+                 "LR: sequential modified LR test statistic (each test at 5% level)",
+                 "FPE: Final prediction error", "AIC: Akaike information criterion",
+                 "SC: Schwarz information criterion", "HQ: Hannan-Quinn information criterion"]}])
+
+
 def _var(a, adlar, p, tarih, aralik):
     m = len(adlar)
     n, k = len(a)-p, p*m + 1
@@ -230,15 +270,24 @@ def _johansen(a, adlar, p, tarih, aralik):
 
 
 def calistir(v, g):
-    from cekirdek import tam_sayi, wf_etiketler, donem_kontrol, veri_turu_bul
+    from cekirdek import tam_sayi, wf_etiketler, zaman_kontrol
 
     if v.get("panel") or v.get("yapi") in ("panel", "kesit"):
         raise VeriHatasi("Bu grup işlemi için tek bir zaman serisi veri seti gerekli.")
     tur = g.get("islem")
-    islevler = {"granger": _granger, "var": _var, "eg": _eg, "johansen": _johansen}
+    islevler = {"granger": _granger, "var": _var, "lags": _gecikme_sec, "eg": _eg, "johansen": _johansen}
+    ek = ()
+    if tur == "vecm":
+        import vecm
+        islevler[tur] = vecm.calistir
+        ek = (g,)
+    elif tur in ("irf", "fevd"):
+        import etki
+        islevler[tur] = etki.calistir
+        ek = (g,)
     if not isinstance(tur, str) or tur not in islevler:
         raise VeriHatasi("Grup işlemi tanınmadı.")
-    alt = 0 if tur in ("eg", "johansen") else 1
+    alt = 0 if tur in ("eg", "johansen", "vecm") else 1
     p = tam_sayi(g, "gecikme", alt+1)
     if not alt <= p <= 12:
         raise VeriHatasi(f"Gecikme {alt} ile 12 arasında olmalı.")
@@ -263,8 +312,10 @@ def calistir(v, g):
     if np.any(np.ptp(a, axis=0) == 0):
         raise VeriHatasi("Sabit bir seri seçilmiş. Değişen serileri kullan.")
     et = wf_etiketler(v)
-    if veri_turu_bul(v) == "zaman":
-        donem_kontrol([et[j] for j in sira])
+    zaman_kontrol(v, et, slice(sira[0], sira[-1]+1))
+    boyut = 2 if tur == "granger" else len(sutun)
+    if len(a) * (boyut*(p+1)+1) > 5_000_000:
+        raise VeriHatasi("Bu model tarayıcı belleği için çok büyük. Örneklemi veya gecikmeleri azalt.")
 
     def aralik(k):
         return f"{et[sira[k]]} {et[sira[-1]]}"
@@ -272,6 +323,6 @@ def calistir(v, g):
     tarih = datetime.now().strftime("Date: %m/%d/%y   Time: %H:%M")
     try:
         with np.errstate(invalid="raise", divide="raise", over="raise"):
-            return islevler[tur](a, [ad.upper() for ad in sutun], p, tarih, aralik)
+            return islevler[tur](a, [ad.upper() for ad in sutun], p, tarih, aralik, *ek)
     except (np.linalg.LinAlgError, FloatingPointError):
         raise VeriHatasi("Serilerle güvenilir hesap yapılamadı. Ölçekleri ve gecikme sayısını kontrol et.")
