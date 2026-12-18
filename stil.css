@@ -504,13 +504,13 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
 .isci-durum[hidden] { display: none; }
 .isci-durum { color: var(--renk-murekkep); }
 
-/* ---------- arka plan filigranı: ortada büyük, çok soluk isim; tabloların (beyaz kartlar) arkasında kalır ---------- */
+/* Ana ekranda ve analizlerde imza içeriğin arkasında kalır. */
 .filigran {
   position: fixed; inset: 0; z-index: 0; pointer-events: none; user-select: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font: var(--kalinlik-kalin) clamp(64px, 13vw, 240px) / 0.9 var(--yazi-dar);
+  font: var(--kalinlik-kalin) min(clamp(64px, 13vw, 240px), 20vw, 30vh) / 0.9 var(--yazi-dar);
   letter-spacing: 0.04em; text-transform: uppercase; text-align: center;
-  color: color-mix(in srgb, var(--renk-murekkep) 2.4%, transparent);
+  color: color-mix(in srgb, var(--renk-murekkep) 4.5%, transparent);
 }
 .ust, .komut-ileti, main.calisma, .imza { position: relative; z-index: 1; }
 .ust { position: sticky; z-index: 5; background: var(--renk-kagit); }  /* kayan içeriğin üstünde, opak */
@@ -518,7 +518,7 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
 @media (max-width: 600px) { .imza { position: static; } }
 
 .filigran-alt {
-  margin-top: 0.35em; font: var(--kalinlik-orta) clamp(16px, 2.6vw, 46px) / 1 var(--yazi-mono);
+  margin-top: 0.35em; font: var(--kalinlik-orta) min(clamp(16px, 2.6vw, 46px), 4.8vw) / 1 var(--yazi-mono);
   letter-spacing: 0.08em; text-transform: none;
   color: color-mix(in srgb, var(--renk-kirmizi) 10%, transparent);
 }
@@ -533,7 +533,7 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
   .imza { position: static; padding: 12px var(--kenar) 18px; background: transparent; }
   .imza-alt { color: var(--renk-murekkep-3); }
   .filigran-alt { color: inherit; }
-
+  .ev-kart { background: color-mix(in srgb, var(--renk-kagit) 60%, transparent); }
 }
 @media print {
   .filigran, .kilavuz, .imza { display: none; }
@@ -564,7 +564,7 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
 }
 
 /* İlk ekranda veri seçilmeden kullanılmayan çalışma alanını gizle. */
-.baslangic .wf, .baslangic .komut, .baslangic .filigran { display: none; }
+.baslangic .wf, .baslangic .komut { display: none; }
 .baslangic main.calisma { display: block; min-height: 0; }
 .baslangic .pencere { padding-block: clamp(24px, 4vw, 56px) var(--bosluk-6); }
 .marka, .kilavuz { display: inline-flex; align-items: center; gap: var(--bosluk-2); min-height: var(--olcu-dokunma); }
@@ -671,7 +671,6 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
   .ev-tablo td, .ev-tablo thead th { padding-left: var(--bosluk-2); }
   .ev-tablo td:first-child, .ev-tablo thead th:first-child { padding-left: 0; }
   .komut input[type=text], .gor-alan input[type=text], .gor-alan select, .dy-iki select { font-size: 16px; }
-  .filigran { display: none; }
   .diyalog .secenek { gap: var(--bosluk-2); }
   .sekme .kapat { min-width: var(--olcu-dokunma); }
   .gor-icerik, .pencere { scroll-margin-top: 124px; }
