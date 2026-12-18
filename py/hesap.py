@@ -33,50 +33,48 @@ def _sayiya_cevir(seri: pd.Series, mod: str | None = None):
     kesin kanıt yoksa ("1,234" ya da "1.234" gibi) varsayılan seçilir ve `belirsiz` bilgisi döner
     ({"ornek", "tr", "en", "varsayilan"}), kullanıcı sonradan düzeltebilsin diye.
     """
-    dolu = seri.dropna().astype(str).str.strip()
-    if dolu.empty or not dolu.map(lambda s: bool(_SAYI_DESENI.match(s))).all():
+    dolu = seri.dropna()
+    if dolu.empty or not dolu.map(lambda s: bool(_SAYI_DESENI.match(str(s).strip()))).all():
         return None
-    tr_oy = en_oy = 0          # varsayılan karar için (belirsiz hücreler de oy verir)
-    kesin = 0                  # kesin kanıt veren hücre sayısı
+    tr_oy = en_oy = 0          # yalnızca hiçbir kesin kanıt yoksa kullanılır
+    kesin = set()
     belirsiz_ornek = None
     for s in dolu:
-        t = s.strip("%").strip().replace("−", "-")
+        if not isinstance(s, str):  # Excel'in sayısal hücreleri biçim hakkında kanıt vermez.
+            continue
+        t = s.strip().strip("%").strip().replace("−", "-")
         govde = t.lstrip("+-")
         if "," in t and "." in t:
-            kesin += 1
-            if t.rfind(",") > t.rfind("."):
-                tr_oy += 1
-            else:
-                en_oy += 1
+            kesin.add("tr" if t.rfind(",") > t.rfind(".") else "en")
         elif "," in t:
             binlik = re.fullmatch(r"\d{1,3}(,\d{3})+", govde) and not govde.startswith("0")
             if binlik and govde.count(",") == 1:
                 en_oy += 1                      # "1,234": İngilizce binlik mi, Türkçe ondalık mı? belirsiz
                 belirsiz_ornek = belirsiz_ornek or t
             elif binlik:
-                kesin += 1
-                en_oy += 1                      # "1,234,567": kesin İngilizce binlik
+                kesin.add("en")                 # "1,234,567": kesin İngilizce binlik
             else:
-                kesin += 1
-                tr_oy += 1                      # "1,5", "0,123", "1,2345": Türkçe ondalık
+                kesin.add("tr")                 # "1,5", "0,123", "1,2345": Türkçe ondalık
         elif "." in t:
             binlik = re.fullmatch(r"\d{1,3}(\.\d{3})+", govde) and not govde.startswith("0")
             if binlik and govde.count(".") == 1:
                 tr_oy += 1                      # "1.234": Türkçe binlik mi, İngilizce ondalık mı? belirsiz
                 belirsiz_ornek = belirsiz_ornek or t
             elif binlik:
-                kesin += 1
-                tr_oy += 1                      # "1.234.567": kesin Türkçe binlik
+                kesin.add("tr")                 # "1.234.567": kesin Türkçe binlik
             else:
-                kesin += 1
-                en_oy += 1                      # "1.5", "0.123": İngilizce ondalık
-    varsayilan = "tr" if tr_oy >= en_oy else "en"
+                kesin.add("en")                 # "1.5", "0.123": İngilizce ondalık
+    if len(kesin) > 1:
+        return None  # Çelişen biçimleri tek bir kuralla dönüştürmek değerleri değiştirir.
+    varsayilan = next(iter(kesin), "tr" if tr_oy >= en_oy else "en")
     secilen = mod if mod in ("tr", "en") else varsayilan
 
     def donustur(s, m):
         if pd.isna(s):
             return np.nan
-        t = str(s).strip().strip("%").strip().replace("−", "-").replace(" ", "")
+        if not isinstance(s, str):
+            return float(s)
+        t = s.strip().strip("%").strip().replace("−", "-").replace(" ", "")
         t = t.replace(".", "").replace(",", ".") if m == "tr" else t.replace(",", "")
         try:
             return float(t)
@@ -86,9 +84,9 @@ def _sayiya_cevir(seri: pd.Series, mod: str | None = None):
     sonuc = seri.map(lambda s: donustur(s, secilen))
     if sonuc[seri.notna()].isna().any():
         return None
-    ornek = (str(dolu.iloc[0]), f"{sonuc[seri.notna()].iloc[0]:g}")
+    ornek = (str(dolu.iloc[0]).strip(), f"{sonuc[seri.notna()].iloc[0]:g}")
     belirsiz = None
-    if belirsiz_ornek is not None and kesin == 0:
+    if belirsiz_ornek is not None and not kesin:
         belirsiz = {"ornek": belirsiz_ornek, "varsayilan": varsayilan,
                     "tr": f"{donustur(belirsiz_ornek, 'tr'):g}", "en": f"{donustur(belirsiz_ornek, 'en'):g}"}
     return sonuc.astype(float), ornek, belirsiz

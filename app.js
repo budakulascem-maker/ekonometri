@@ -1106,7 +1106,8 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
           <span><b>Excel veya CSV dosyanı buraya bırak</b><span class="mono">.xlsx, .xlsm, .csv · En fazla 10 MB</span></span>
           <input type="file" id="dosya" accept=".xlsx,.xlsm,.csv" aria-label="Dosya seç"><span class="dugme ince">Dosya seç</span></label>
-          <p class="dosya-notu">İlk satırda sütun adları olmalı.${TARAYICI ? ' Dosyan bu sekmede işlenir. Sayfayı kapatmadan önce sonuçlarını kaydet.' : ''}</p>
+          <p class="dosya-notu">İlk satırda sütun adları olmalı.${TARAYICI ? ' Dosyan bu sekmede işlenir. Sayfayı kapatmadan önce sonuçlarını kaydet.' : ''}
+            <a href="${esc(document.querySelector('.kilavuz').href)}#veri" target="_blank" rel="noopener">EViews (.wf1) verisi nasıl aktarılır?</a></p>
           ${giris ? `<section class="hazir-model"><h2 class="et">Hazır analizler</h2>
           <h3>Tüketim, gelir ve faiz</h3><p>60 çeyreklik veriyle tüketim denklemini tahmin et ve tanı testlerini incele.</p>
           <div class="ders-komut"><code>ls tuketim c gelir faiz</code><button type="button" class="dugme ana" data-e="ilk-model">Hazır denklemi çalıştır</button></div></section>
@@ -1151,7 +1152,12 @@
   }
   function dosyaGonder(d) {
     if (d.size > 10 * 1024 * 1024) { durum.veriHata = 'Dosya çok büyük. En fazla 10 MB yükleyebilirsin.'; return ciz(); }
-    if (!/\.(xlsx|xlsm|csv)$/i.test(d.name)) { durum.veriHata = 'Yalnız .xlsx ve .csv dosyaları açılır.'; return ciz(); }
+    if (!/\.(xlsx|xlsm|csv)$/i.test(d.name)) {
+      durum.veriHata = /\.wf1$/i.test(d.name)
+        ? 'Bu EViews çalışma dosyası doğrudan açılamaz. EViews’te File → Save As ile serileri .xlsx olarak dışa aktar. Aşağıdaki bağlantıda adımları görebilirsin.'
+        : 'Yalnız .xlsx, .xlsm ve .csv dosyaları açılır. Dosyanı bu biçimlerden birinde farklı kaydet. Sadece uzantıyı değiştirmek yetmez.';
+      return ciz();
+    }
     veriYukle('/api/veri', { method: 'POST', body: d, headers: { 'X-Dosya-Adi': encodeURIComponent(d.name) } });
   }
   const yontemAlanlari = (p) => (p.yontem === 'tsls' ? { yontem: 'tsls', araclar: p.araclar, arac_sabit: p.aracSabit !== false }
