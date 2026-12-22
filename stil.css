@@ -533,7 +533,7 @@ select:disabled { color: var(--renk-murekkep-2); background: var(--renk-kagit-2)
   .imza { position: static; padding: 12px var(--kenar) 18px; background: transparent; }
   .imza-alt { color: var(--renk-murekkep-3); }
   .filigran-alt { color: inherit; }
-  .ev-kart { background: color-mix(in srgb, var(--renk-kagit) 60%, transparent); }
+  .ev-kart { background: var(--renk-kagit); }  /* filigran sayıların arkasından geçmesin */
 }
 @media print {
   .filigran, .kilavuz, .imza { display: none; }
