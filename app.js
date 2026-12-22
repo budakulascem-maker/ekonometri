@@ -1788,11 +1788,23 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   }
 
   // ================================================================ olaylar (tek yerden)
+  // Paketteki sonuçlar derleme anının saatini taşır; ekranda açıldığı an görünmeli.
+  function simdiyeCek(o) {
+    const d = new Date(), iki = (n) => String(n).padStart(2, '0');
+    const zaman = { tarih: `${iki(d.getMonth() + 1)}/${iki(d.getDate())}/${iki(d.getFullYear() % 100)}`, saat: `${iki(d.getHours())}:${iki(d.getMinutes())}` };
+    (function gez(x) {
+      for (const k in x) {
+        if (typeof x[k] === 'string') x[k] = x[k].replace(/^Date: [\d/]+   Time: [\d:]+$/, `Date: ${zaman.tarih}   Time: ${zaman.saat}`);
+        else if (x[k] && typeof x[k] === 'object') { if (k === 'zaman' && 'saat' in x[k]) x[k] = zaman; else gez(x[k]); }
+      }
+    })(o);
+  }
   function dersPenceresiAc(tur, ornek) {
     const sablon = ornek?.modeller?.[tur];
     if (tur === 'vecm' ? !sablon?.raporlar?.johansen || !sablon.raporlar.vecm : !sablon?.sonuc || !sablon.veri) return false;
     // Formlar ve sonuçlar bu pencereye ait. Paket sonraki açılışta aynı kalır.
     const model = JSON.parse(JSON.stringify(sablon));
+    simdiyeCek(model);
     let p;
     if (tur === 'vecm') {
       p = yeniPencere('grup', { adlar: model.adlar, gorunum: 'vecm', alanlar: model.alanlar });
@@ -1906,6 +1918,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
         let q;
         if (hazir && hazir.ayar.spec === spec && hazir.sonuc.orneklem_metin === p.orneklem) {
           const { ayar, sonuc, veri } = JSON.parse(JSON.stringify(hazir));
+          simdiyeCek(sonuc);
           ot.tahmin = { yol: '/api/denklem', ayar };
           veriyiTazele({ ...veri, veri_id: kimlik });
           q = yeniPencere('denklem', { ad: 'OLS2', spec, orneklem: p.orneklem });
