@@ -732,9 +732,12 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
 .word svg{width:1.19em}
 .gallery nav{position:relative;gap:clamp(22px,3vw,66px)}
 .gallery nav button{position:relative;display:inline-flex;align-items:center;gap:5px;font-weight:500;letter-spacing:-.022em;font-size:clamp(14px,1.1vw,19px);min-height:44px}
-.gallery nav button:hover{opacity:.75}
 .gallery nav svg{width:1.02em}
+/* Renk, üstünde durulan yazının altından açılırken yazı yeni sahnenin mürekkebini hemen alır. */
+.gallery nav .next{color:#1a1528;transition:color .1s}
+.gallery nav .next[data-jump="0"]{color:#fff}
 /* Menünün altındaki çizgi o sahnenin süresini gösterir. */
+.gallery nav button:not([aria-current="true"]) .fill{visibility:hidden}
 .gallery nav .fill{position:absolute;left:0;right:0;bottom:4px;height:2px;border-radius:2px;background:currentColor;transform:scaleX(0);transform-origin:left}
 .feature{position:relative;display:flex;align-items:center}
 .gallery .legend{pointer-events:none;max-width:62%;padding-bottom:1svh}
@@ -756,6 +759,8 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
 .wipe{position:absolute;opacity:0;pointer-events:none}
 .wipe.back{inset:0;z-index:0}
 .wipe.front{left:0;top:0;z-index:2}
+/* Menüde üstünde durulan yazının sahnesi, kendi rengiyle yazının altından açılır. */
+.veil{position:absolute;z-index:2;width:600px;height:600px;margin:-300px;border-radius:50%;pointer-events:none}
 .dots{position:absolute;inset:0;z-index:2;pointer-events:none}
 .dots i{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;opacity:0;background:radial-gradient(circle at 36% 30%,#ffb28a 4%,#ff7a35 48%,#d9530f 100%)}
 .dots canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -948,7 +953,7 @@ body.baslangic:has(dialog[open]){overflow:hidden}
  .film-dialog footer{align-items:stretch;flex-direction:column;gap:13px}
  .gallery .again{min-height:36px;margin-top:6px}
 }
-@media(max-width:390px){.gallery .watch small,.advance .speaker[data-state="wait"] span{display:none}}
+@media(max-width:420px){.gallery .watch small,.advance .speaker[data-state="wait"] span{display:none}}
 @media(max-height:550px) and (min-aspect-ratio:11/10){
  .gallery .mast{align-items:center}
  .gallery .watch{position:absolute;inset:auto;left:50%;transform:translateX(-50%)}
