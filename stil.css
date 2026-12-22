@@ -742,16 +742,30 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
 /* Harfler tek tek, derinlikten gelir. 3B katman yazının önünden geçer. */
 .mask{position:relative;height:1.2em;margin-left:-.047em;font:600 clamp(60px,9.3vw,200px)/1.2 var(--yazi-govde);letter-spacing:-.078em;perspective:5.5em;perspective-origin:30% 60%}
 .name{position:absolute;left:0;bottom:0;white-space:nowrap}
-.name[hidden]{display:none}
-.name span{display:inline-block;transform-origin:50% 88%;will-change:transform,opacity}
+.name span{display:inline-block;transform-origin:50% 88%;opacity:0}
+/* Sahnenin kendi yazısı durağan hâlde görünür; giriş hareketini film.js verir. Yalnız o anki
+   sahnenin öğeleri ayrı katmanda tutulur. */
+.gallery[data-page="0"] :is(.name,.desc):nth-child(1),.gallery[data-page="1"] :is(.name,.desc):nth-child(2),.gallery[data-page="2"] :is(.name,.desc):nth-child(3),.gallery[data-page="3"] :is(.name,.desc):nth-child(4){--on:1}
+.name span,.gallery .desc{opacity:var(--on,0)}
+.gallery[data-page="4"] .go,.baslangic:has(.gallery[data-page="4"]) .imza{opacity:0}
+.gallery:not([data-page="4"]) .autograph{visibility:hidden}
 .name .gap{width:.24em}
-.stage{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.stage{position:absolute;z-index:1;pointer-events:none}
 .gallery:not(.three) .stage{visibility:hidden}
+/* Renk geçişi: arkadaki 3B nesnenin altında, öndeki üstünde kalır; menü ve düğme hep en üstte. */
+.wipe{position:absolute;opacity:0;pointer-events:none}
+.wipe.back{inset:0;z-index:0}
+.wipe.front{left:0;top:0;z-index:2}
+.dots{position:absolute;inset:0;z-index:2;pointer-events:none}
+.dots i{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;opacity:0;background:radial-gradient(circle at 36% 30%,#fff 12%,#eef1ff 46%,#b9c5f7 100%)}
+.dots .o{background:radial-gradient(circle at 36% 30%,#ffb28a 4%,#ff7a35 48%,#d9530f 100%)}
+.dots .y{background:radial-gradient(circle at 36% 30%,#ffefb4 4%,#ffd451 48%,#e0a41c 100%)}
 .autograph{position:absolute;inset:0;z-index:0;pointer-events:none;color:#fff;overflow:hidden}
-.autograph[hidden]{display:none}
-.autograph canvas{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.autograph canvas{position:absolute;left:0;top:0;transform-origin:0 0;opacity:0}
 .autograph p{position:absolute;inset-inline:0;text-align:center;font:500 clamp(15px,1.45vw,25px)/1.3 var(--yazi-govde);opacity:0}
-.gallery .desc{opacity:0;font-size:clamp(16px,1.4vw,25px);line-height:1.42;font-weight:400;letter-spacing:-.024em;text-wrap:balance;max-width:39ch}
+.descs{display:grid}
+.descs .desc{grid-area:1/1}
+.gallery .desc{font-size:clamp(16px,1.4vw,25px);line-height:1.42;font-weight:400;letter-spacing:-.024em;text-wrap:balance;max-width:39ch}
 .gallery .go{margin-top:clamp(23px,4.6svh,58px);gap:13px;width:fit-content;background:var(--ink);color:var(--paper);min-height:62px;border-radius:60px;padding:10px 22px 10px 13px;font-size:clamp(16px,1.16vw,21px);font-weight:600;letter-spacing:-.033em;transition:box-shadow .24s,background-color .2s,color .2s;position:relative;z-index:3}
 .gallery .go:focus-visible{outline-color:var(--ink)}
 .gallery .go>svg{width:1.36em;margin-left:9px;transition:transform .38s var(--egri)}
@@ -787,8 +801,12 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
 
 .gallery .advance .flow,.gallery .speaker{display:grid;place-items:center;border:0;border-radius:50%;width:40px;height:40px;color:inherit}
 .gallery .flow svg,.gallery .speaker svg{width:21px;stroke-width:1.75}
-.gallery .speaker[aria-pressed="false"]{opacity:.68}
-.gallery .speaker[aria-pressed="false"]:hover{opacity:1}
+.gallery .speaker[data-state="off"]{opacity:.68}
+.gallery .speaker[data-state="off"]:hover{opacity:1}
+.speaker span{display:none}
+/* Tarayıcı sesi ilk tıklamaya kadar tutuyorsa düğme bunu yazıyla söyler. */
+.gallery .advance .speaker[data-state="wait"]{display:flex;align-items:center;gap:9px;width:auto;border-radius:42px;padding:0 17px 0 13px;font-size:15px;font-weight:600;letter-spacing:-.02em}
+.advance .speaker[data-state="wait"] span{display:inline}
 .kit{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:none;padding:0;margin:0;overflow:auto;overscroll-behavior:contain;color:#14213c;background:none}
 .kit[open]{display:grid;place-items:center}
 .kit::backdrop{background:#0d183c73}
@@ -856,8 +874,8 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
 }
 @media(max-height:550px) and (min-aspect-ratio:11/10){
  body.baslangic{--top:69px;--low:70px}
- .giris.gallery{min-height:max(415px,100dvh)}
- .baslangic .imza{top:max(calc(100dvh - 35px),380px)}
+ .giris.gallery{min-height:max(368px,100dvh)}
+ .baslangic .imza{top:max(calc(100dvh - 35px),333px)}
  .gallery .object{width:min(43vw,74vh);height:auto;left:75%;top:50%;transform:translate(-50%,-50%)}
  .gallery .legend{padding-bottom:0}
  .gallery .feature{display:flex;flex-direction:row;justify-content:flex-start;align-items:center}
