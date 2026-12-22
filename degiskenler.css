@@ -4,7 +4,7 @@
  *
  * Dil sitedeki ürün ekranlarıyla aynı (Kagu-Site sim/panel.css, css/site.css .t-*): beyaz kâğıt,
  * siyah mürekkep, yoğun Barlow başlıklar, Inter metin, Plex Mono küçük bilgiler, ince çizgiler.
- * Kırmızı yalnız duruş, gecikme ve hata; yeşil yalnız logodaki işaret.
+ * Kırmızı yalnız duruş, gecikme ve hata; lacivert bağlantılar ve etkin işlemler içindir.
  * Gölge, parlama, renk geçişi, renkli kenar şeridi yok.
  *
  * Kırılma noktaları değişken olamaz (CSS media sorgusu var() okumaz); iki tane var ve her yerde aynı:
@@ -16,22 +16,22 @@
 
 :root {
   /* ---------- renk ---------- */
-  --renk-murekkep: #0b0b0b;
-  --renk-murekkep-2: #3f3f3f;
-  --renk-murekkep-3: #6b6b6b;
-  --renk-murekkep-basili: #2b2b2b;
-  --renk-cizgi: #e6e6e6;
-  --renk-cizgi-2: #d2d2d2;
+  --renk-murekkep: #172637;
+  --renk-murekkep-2: #3b4959;
+  --renk-murekkep-3: #5b6874;
+  --renk-murekkep-basili: #214f7a;
+  --renk-cizgi: #dce1e4;
+  --renk-cizgi-2: #bbc5cf;
   --renk-kagit: #ffffff;
-  --renk-kagit-2: #f6f6f3;
+  --renk-kagit-2: #f3f5f7;
   --renk-kagit-ust: rgb(255 255 255 / 0.96);
   --renk-perde: rgb(11 11 11 / 0.45);
   --renk-ters: #ffffff;
   --renk-ters-soluk: rgb(255 255 255 / 0.75);
-  --renk-isaret: #bfff3c;
+  --renk-vurgu: #184778;
   --renk-kirmizi: #cf2a1b;
   /* yazı seçimi: siyah yazıyla okunur (6,3:1), sitedekiyle aynı */
-  --renk-secim: #d97757;
+  --renk-secim: #c8e0fc;
 
   /* ---------- yazı ---------- */
   --yazi-govde: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -76,8 +76,8 @@
   --cizgi-kalin: 1.5px;
   --halka: 2px;
   --halka-aralik: 3px;
-  --yaricap-1: 8px;
-  --yaricap-2: 12px;
+  --yaricap-1: 2px;
+  --yaricap-2: 3px;
 
   /* ---------- ölçüler ---------- */
   /* parmakla dokunulan her şey en az bu kadar (WCAG 2.5.5, Apple HIG) */
