@@ -2,7 +2,6 @@
 /* global loadPyodide */
 'use strict';
 const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.29.0/full/';
-importScripts(PYODIDE + 'pyodide.js');
 
 const durum = (metin) => postMessage({ durum: metin });
 
@@ -24,6 +23,7 @@ async function moduller() {
 
 const hazir = (async () => {
   durum('Hesap motoru hazırlanıyor. İlk açılış birkaç dakika sürebilir.');
+  importScripts(PYODIDE + 'pyodide.js');
   const [py, kod, paketler] = await Promise.all([
     loadPyodide({ indexURL: PYODIDE }), moduller(),
     Promise.all(excelPaketleri.map(async ad => new Uint8Array(await (await indir('paket/' + ad)).arrayBuffer())))
@@ -50,10 +50,11 @@ def _cagir(yontem, yol, g_json, ham, ad):
     kod, veri = cekirdek.isle(yontem, yol, g, b, ad)
     return _json.dumps([kod, veri], ensure_ascii=False)
 `);
+  const cagir = py.globals.get('_cagir');
   durum(null);
-  return py.globals.get('_cagir');
+  return cagir;
 })();
-hazir.catch((e) => durum('Python yüklenemedi: ' + (e && e.message ? e.message : e) + '. İnternet bağlantını kontrol edip sayfayı yenile.'));
+hazir.catch(() => postMessage({ baslatilamadi: true }));
 
 onmessage = async (e) => {
   const { id, yontem, yol, govde, ham, dosyaAdi } = e.data;
