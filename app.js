@@ -2164,6 +2164,10 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       ciz();
     }
   });
+  if (TARAYICI) {   // İlk dosyada beklemeyi kısaltır: dosya aranırken ya da sürüklenirken hesap motoru arkada yüklenir.
+    document.addEventListener('click', (e) => { if (e.target.id === 'dosya') isciBaslat(); });
+    document.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) isciBaslat(); });
+  }
   ['dragenter', 'dragover'].forEach((o) => document.addEventListener(o, (e) => { const k = e.target.closest && e.target.closest('#birak'); if (k) { e.preventDefault(); k.classList.add('uzerinde'); } }));
   ['dragleave', 'drop'].forEach((o) => document.addEventListener(o, (e) => { const k = e.target.closest && e.target.closest('#birak'); if (k) { e.preventDefault(); k.classList.remove('uzerinde'); } }));
   document.addEventListener('drop', (e) => { if (e.target.closest && e.target.closest('#birak') && e.dataTransfer.files[0]) dosyaGonder(e.dataTransfer.files[0]); });
