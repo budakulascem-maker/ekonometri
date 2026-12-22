@@ -5359,9 +5359,11 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       const hizli = ornekTablolari?.[yol];
       if (hizli) {
         const kimlik = 'ornek:' + (++isciNo);
-        // Sadece görüntüleme hesap motorunu yüklemez.
         ornekOturumu = { kimlik, yol, kayit: null };
         durum.veri = { ...hizli.veri, veri_id: kimlik };
+        // Motor ilk hesapta 25-40 sn sürüyor. Kullanıcı tabloya bakarken arka planda
+        // başlasın; açılış ekranındaki animasyonları etkilemesin diye burada.
+        setTimeout(isciBaslat, 900);
       } else {
         durum.veri = await istek(yol, secenek);
         ornekOturumu = null;

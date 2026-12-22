@@ -30,7 +30,7 @@ const hazir = (async () => {
   ]);
   durum('İstatistik paketleri yükleniyor. Bu sırada Kılavuz’u açabilirsin.');
   await py.loadPackage(['numpy', 'pandas', 'scipy', 'statsmodels']);
-  durum('Örnek veriler hazırlanıyor…');
+  durum('Hesaplar için son hazırlık yapılıyor, yarım dakikayı bulabilir…');
   for (const [ad, metin] of kod) py.FS.writeFile('/home/pyodide/' + ad, metin);
   for (const veri of paketler) py.unpackArchive(veri, 'zip', { extractDir: '/home/pyodide' });
   py.runPython('import sys\nsys.path.insert(0, "/home/pyodide")\nimport cekirdek, openpyxl');
