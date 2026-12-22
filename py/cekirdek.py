@@ -145,7 +145,8 @@ def veri_kaydet(baytlar: bytes, dosya_adi: str, ad: str, sayfa: str | None = Non
         VERILER.pop(next(iter(VERILER)))
     vid = secrets.token_urlsafe(8)
     VERILER[vid] = {"df": df, "ad": ad, "baytlar": baytlar, "dosya_adi": dosya_adi, "bilgi": bilgi,
-                    "turetilen": {}, "filtreler": [], "maske": None, **(ek or {})}
+                    "turetilen": {}, "filtreler": [], "maske": None, "panel": bilgi.get("panel"), "not": bilgi.get("not"),
+                    **(ek or {})}
     return veri_yaniti(vid)
 
 
@@ -374,7 +375,9 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
     if yol == "/api/sayfa":
         v = veri_al(g)
         df, bilgi = hesap.veri_oku(v["baytlar"], v["dosya_adi"], g.get("sayfa"))
-        v.update({"df": df, "panel": None, "bilgi": bilgi, "turetilen": {}, "filtreler": [], "maske": None, "ayirici": {}, "orneklem": None})
+        v.update({"df": df, "panel": bilgi.get("panel"), "bilgi": bilgi, "turetilen": {}, "filtreler": [], "maske": None, "ayirici": {}, "orneklem": None})
+        if "not" in bilgi:   # .wf1: not sayfaya aittir
+            v["not"] = bilgi["not"]
         return (200, veri_yaniti(g["veri_id"]))
     if yol == "/api/ayirici":
         v = veri_al(g)

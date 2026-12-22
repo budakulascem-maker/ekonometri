@@ -108,14 +108,34 @@ def _tarih_etiketi(seri: pd.Series) -> pd.Series:
     return d.dt.strftime("%Y-%m-%d" if gun_yok else "%Y-%m-%d %H:%M")
 
 
+def _wf1_oku(baytlar: bytes, sayfa: str | None) -> tuple[pd.DataFrame, dict]:
+    import wf1
+    try:
+        df, b = wf1.oku(baytlar, sayfa)
+    except wf1.BicimHatasi:
+        raise VeriHatasi("Bu .wf1 dosyası okunamadı. EViews’te açılıyorsa File → Save As ile .xlsx olarak kaydedip onu yükle.")
+    if not any(pd.api.types.is_numeric_dtype(df[c]) for c in df.columns if c not in ("yil", "obs")):
+        raise VeriHatasi(f"{b['sayfa']} sayfasında açılacak seri yok." if sayfa else "Bu EViews dosyasında açılacak seri yok.")
+    notlar = []
+    if b["baska"]:
+        notlar.append("Yalnız seriler alındı. EViews’teki denklem, grafik ve tablolar bu listede yer almaz.")
+    if b["alinamayan"]:
+        ilk = ", ".join(b["alinamayan"][:4]) + (" …" if len(b["alinamayan"]) > 4 else "")
+        notlar.append(f"Değerleri dosyada durmadığı için gelmeyen seriler: {ilk}.")
+    return df, {"sayfalar": b["sayfalar"], "sayfa": b["sayfa"], "sayiya_cevrilen": {}, "belirsiz": {}, "ayirici": {},
+                "panel": b["panel"], "not": " ".join(notlar) or None}
+
+
 def veri_oku(baytlar: bytes, dosya_adi: str = "", sayfa: str | None = None,
              ayirici: dict | None = None) -> tuple[pd.DataFrame, dict]:
     """
-    .xlsx/.xlsm (sayfa seçilebilir) ya da .csv okur. (df, bilgi) döner;
+    .xlsx/.xlsm, EViews .wf1 (ikisinde de sayfa seçilebilir) ya da .csv okur. (df, bilgi) döner;
     bilgi: sayfalar, sayfa, sayiya_cevrilen (sütun → örnek çift), belirsiz (ayırıcısı belirsiz sütunlar),
-    ayirici (kullanıcının seçtiği sütun → "tr"/"en").
+    ayirici (kullanıcının seçtiği sütun → "tr"/"en"). .wf1'de ayrıca panel ve not.
     """
     ad = (dosya_adi or "").lower()
+    if ad.endswith(".wf1"):
+        return _wf1_oku(baytlar, sayfa)
     sayfalar: list[str] = []
     try:
         if ad.endswith(".csv"):
@@ -169,7 +189,8 @@ def veri_oku(baytlar: bytes, dosya_adi: str = "", sayfa: str | None = None,
 
 _KIMLIK_ADLARI = ("OBS", "ID", "NO", "SIRA", "SIRANO", "SIRA_NO", "GOZLEM", "GÖZLEM", "INDEX", "ROW", "SATIR")
 _DONEM_ADLARI = ("YIL", "YEAR", "YR", "DONEM", "DÖNEM", "TARIH", "DATE", "PERIOD")
-_DONEM_METIN = re.compile(r"^\d{4}(?:[QqMm]\d{1,2}|[-/.:]\d{1,2})?$")
+_DONEM_METIN = re.compile(r"^\d{4}(?:[QqMmSs]\d{1,2}|[-/.:]\d{1,2})?$")
+_GUN_METIN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _artan_tam_sayi(v: pd.Series) -> bool:
@@ -197,6 +218,8 @@ def sutun_rolu(ad: str, seri: pd.Series, tur: str) -> str:
         return "degisken"
     dolu = seri.dropna().astype(str).str.strip()
     if len(dolu) and dolu.is_unique:
+        if len(dolu) == len(seri) > 1 and dolu.is_monotonic_increasing and dolu.map(lambda s: bool(_GUN_METIN.match(s))).all():
+            return "donem"                       # günlük ve haftalık veri: eskiden yeniye sıralı tarihler
         return "donem" if dolu.map(lambda s: bool(_DONEM_METIN.match(s))).all() else "etiket"
     return "metin"
 
