@@ -757,9 +757,9 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
 .wipe.back{inset:0;z-index:0}
 .wipe.front{left:0;top:0;z-index:2}
 .dots{position:absolute;inset:0;z-index:2;pointer-events:none}
-.dots i{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;opacity:0;background:radial-gradient(circle at 36% 30%,#fff 12%,#eef1ff 46%,#b9c5f7 100%)}
-.dots .o{background:radial-gradient(circle at 36% 30%,#ffb28a 4%,#ff7a35 48%,#d9530f 100%)}
-.dots .y{background:radial-gradient(circle at 36% 30%,#ffefb4 4%,#ffd451 48%,#e0a41c 100%)}
+.dots i{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;opacity:0;background:radial-gradient(circle at 36% 30%,#ffb28a 4%,#ff7a35 48%,#d9530f 100%)}
+.dots canvas{position:absolute;inset:0;width:100%;height:100%}
+.gallery:not(.three) .dots{visibility:hidden}
 .autograph{position:absolute;inset:0;z-index:0;pointer-events:none;color:#fff;overflow:hidden}
 .autograph canvas{position:absolute;left:0;top:0;transform-origin:0 0;opacity:0}
 .autograph p{position:absolute;inset-inline:0;text-align:center;font:500 clamp(15px,1.45vw,25px)/1.3 var(--yazi-govde);opacity:0}
@@ -855,10 +855,10 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
  @keyframes imzala{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
  @keyframes kalem{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 }
-.gallery[data-page="0"] .still{background-image:url(poster0.webp)}
-.gallery[data-page="1"] .still{background-image:url(poster1.webp)}
-.gallery[data-page="2"] .still{background-image:url(poster2.webp)}
-.gallery[data-page="3"] .still{background-image:url(poster3.webp)}
+.gallery.light[data-page="0"] .still{background-image:url(poster0.webp)}
+.gallery.light[data-page="1"] .still{background-image:url(poster1.webp)}
+.gallery.light[data-page="2"] .still{background-image:url(poster2.webp)}
+.gallery.light[data-page="3"] .still{background-image:url(poster3.webp)}
 .gallery .legend .go{min-height:58px}
 .gallery .alt:empty{display:none}
 .gallery:has(.oops) .alt{display:none}
