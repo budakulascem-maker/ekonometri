@@ -227,7 +227,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   'use strict';
 
   const durum = {
-    veri: null, ornekler: null, secim: [], pencereler: [], aktif: null, sayac: 0,
+    veri: null, ornekler: null, secim: [], pencereler: [], aktif: null, sayac: 0, soru: null,
     diyalog: null, komut: { gecmis: [], konum: -1, ileti: null, hata: false }, veriHata: null,
   };
   const $ = (id) => document.getElementById(id);
@@ -443,6 +443,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     else window.scrollTo(0, 0);
   }
   function pencereEkle(p) {
+    durum.soru = null;
     durum.pencereler.push(p);
     while (durum.pencereler.length > 8) durum.pencereler.shift();
     durum.aktif = p.id;
@@ -458,7 +459,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
 
   // ================================================================ çizim
   function ciz() {
-    $('komut').placeholder = !durum.veri ? 'Önce veri aç, ardından komut yaz' : durum.veri.panel ? 'Panel tahmini için Panel düğmesini kullan' : 'Komut: ls ' + ornekSpec();
+    $('komut').placeholder = !durum.veri ? 'Önce veri aç, ardından komut yaz' : durum.veri.panel ? 'Panel tahmini için Panel düğmesini kullan' : 'İstersen komut yaz: ls ' + ornekSpec();
     $('dosya-adi').textContent = durum.veri ? durum.veri.ad : '';
     document.body.classList.toggle('baslangic', !durum.veri);
     const yukseklik = $('wf').scrollTop, liste = $('wf').querySelector('.wf-liste')?.scrollTop || 0;
@@ -466,7 +467,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     $('wf').dataset.veri = durum.veri?.veri_id || '';
     const wf = $('wf');
     if (!ayniVeri) wf.classList.toggle('wf-kapali', !!aktifPencere()?.ornekTablo);
-    if (!durum.pencereler.length) wf.classList.remove('wf-kapali');
+    if (!durum.pencereler.length || durum.soru) wf.classList.add('wf-kapali');
     wf.innerHTML = (durum.veri ? `<button type="button" class="wf-ac" data-e="wf-ac" aria-expanded="${!wf.classList.contains('wf-kapali')}">Seriler ve işlemler (Workfile)</button>` : '') + wfHtml();
     if (ayniVeri) {
       $('wf').scrollTop = yukseklik;
@@ -485,15 +486,13 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   const KATSAYI_IKON = '<svg class="ikon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5"/><text x="8" y="11.6" text-anchor="middle">β</text></svg>';
   function secimMetni() {
     const [ilk, ...diger] = durum.secim;
-    if (!ilk) return '<p class="mono wf-ipucu">Önce bağımlı seriyi, ardından açıklayıcıları seçip Denklem’e bas.</p>';
+    if (!ilk) return '<p class="mono wf-ipucu">Seriyi açmak için çift tıkla.</p>';
     const adlar = diger.map(ad => esc(evAd(ad))).join(' · ');
     return `<p class="wf-secim"><span>Bağımlı <b>${esc(evAd(ilk))}</b><br>${adlar ? 'Açıklayıcı ' + adlar : 'Şimdi açıklayıcıları seç.'}</span>
       <button type="button" class="baglanti" data-e="secim-temizle">Temizle</button></p>`;
   }
   function secimiGuncelle() {
-    const wf = $('wf'), n = durum.secim.length;
-    wf.querySelectorAll('[data-e="ac-seri"], [data-e="ac-kok"]').forEach((el) => { el.disabled = n !== 1; });
-    wf.querySelector('[data-e="ac-grup"]').disabled = !n;
+    const wf = $('wf');
     wf.querySelector('.wf-durum').innerHTML = secimMetni();
     const sira = new Map(durum.secim.map((ad, i) => [ad, i + 1]));
     for (const el of wf.querySelectorAll('.wf-oge[data-ad]')) {
@@ -518,7 +517,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     if (!v) {
       return `<div class="wf-bas"><h2 class="wf-ad">Workfile yok</h2><p class="mono">Örnek veri aç ya da EViews, Excel veya CSV dosyanı yükle. Seriler burada listelenir.</p></div>`;
     }
-    const sec = durum.secim, n = sec.length;
+    const sec = durum.secim;
     const ogeler = sayisalSutunlar().map((c) => ({ ad: c.ad, c }));
     ogeler.push({ ad: 'c', katsayi: true });
     ogeler.sort((a, b) => a.ad.localeCompare(b.ad, 'tr', { sensitivity: 'base' }));
@@ -534,13 +533,8 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     const belirsiz = Object.entries(v.belirsiz || {}).map(([c, b]) => { const mod = (v.ayirici || {})[c] || b.varsayilan; return `<div class="alan wf-sayfa"><label for="ay-${esc(c)}">${esc(c)}: “${esc(b.ornek)}”</label><select id="ay-${esc(c)}" data-d="ayirici" data-sutun="${esc(c)}"><option value="tr"${mod === 'tr' ? ' selected' : ''}>Türkçe: ${esc(b.tr)}</option><option value="en"${mod === 'en' ? ' selected' : ''}>İngilizce: ${esc(b.en)}</option></select></div>`; }).join('');
     return `<div class="wf-bas"><h2 class="wf-ad" title="${esc(v.ad)}">Workfile · ${esc(v.ad.replace(/\.(wf1|xlsx|xlsm|csv)$/i, ''))}</h2>
         <dl class="wf-bilgi">${v.panel ? `<div><dt>Panel</dt><dd>${esc(v.panel.kimlik)} × ${esc(v.panel.donem)}</dd></div>` : ''}<div><dt>Range</dt><dd>${esc(v.aralik[0])} ${esc(v.aralik[1])} — ${v.toplam} obs</dd></div><div><dt>Sample</dt><dd>${esc(ornk)}</dd></div></dl></div>
-      <div class="wf-arac">
-        <button type="button" class="dugme ana" data-e="dy-denklem" title="Seçili serilerle Equation Estimation penceresini aç">Denklem</button>
-        <button type="button" class="dugme ince" data-e="ac-grup"${n ? '' : ' disabled'} title="Seçili serileri grup olarak aç">Grup</button>
-        <button type="button" class="dugme ince" data-e="ac-seri"${n === 1 ? '' : ' disabled'} title="Tek seri seçiliyken açar">Seri</button>
-        ${!v.panel && v.yapi !== 'kesit' ? `<button type="button" class="dugme ince" data-e="ac-kok"${n === 1 ? '' : ' disabled'} title="Tek seri seçiliyken açar: ADF, DF-GLS, PP, KPSS, ERS, Ng-Perron">Birim kök</button>
-        <button type="button" class="dugme ince" data-e="ardl-ac" title="Kısa ve uzun dönem ilişkilerini incele">ARDL</button>` : ''}
-        <button type="button" class="dugme ince" data-e="panel-ac">Panel</button>
+      ${aktifPencere() ? `<div class="wf-arac" role="group" aria-label="Analiz">${isler().map((x) => `<button type="button" class="dugme ${durum.soru === x.k ? 'ana' : 'ince'}"${durum.soru === x.k ? ' aria-current="true"' : ''} data-e="is-sec" data-is="${x.k}" title="${esc(x.not)}">${esc(x.kisa || x.ad)}</button>`).join('')}</div>` : ''}
+      <div class="wf-arac" role="group" aria-label="Veri">
         <button type="button" class="dugme ince" data-e="dy-genr" title="Yeni seri üret (series)">Genr</button>
         <button type="button" class="dugme ince" data-e="dy-sample" title="Örneklemi ayarla (smpl)">Sample</button>
         <button type="button" class="dugme ince" data-e="dy-veri">Veri aç</button>
@@ -550,6 +544,58 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       <ul class="wf-liste" aria-label="Workfile nesneleri">${liste}</ul>
       ${sayfa}${belirsiz}
       ${v.not ? `<p class="mono wf-kaynak">${esc(v.not)}</p>` : ''}`;
+  }
+
+  // ---------------------------------------------------------------- başlangıç: ne yapılacak, hangi serilerle
+  // Açık pencere yokken işler ortada, pencere açıkken solda durur. Eksik olan seri burada sorulur, düğmeler hiç kapanmaz.
+  const ISLER = [
+    { k: 'denklem', ad: 'Regresyon', not: 'Katsayılar, p değerleri ve R². VIF, White, Breusch-Godfrey ve RESET sonucun içinde.' },
+    { k: 'kok', ad: 'Birim kök testi', kisa: 'Birim kök', not: 'ADF, PP, Ng-Perron, KPSS, DF-GLS, ERS ve DF.', zaman: true },
+    { k: 'ardl', ad: 'ARDL', not: 'Kısa ve uzun dönem ilişkisi, sınır testi.', zaman: true },
+    { k: 'seri', ad: 'Serilere bak', not: 'Tablo ve özet istatistik. Birden çok seride korelasyon, VAR ve VECM.' },
+    { k: 'panel', ad: 'Panel', not: 'Sabit etkiler, rassal etkiler ve Hausman testi.' },
+  ];
+  function isler() {
+    const v = durum.veri;
+    if (v.panel) return ['panel', 'denklem', 'seri'].map((k) => ISLER.find((x) => x.k === k));
+    return ISLER.filter((x) => !x.zaman || v.yapi !== 'kesit');
+  }
+  function secenekler(eylem, secili, cikan) {
+    // tarih sütunu tek başına sınanmaz ve açıklanmaz, yalnız açıklayıcı olarak ve en sonda durur
+    const uygun = sayisalSutunlar().filter((c) => c.rol !== 'kimlik' && c.ad !== cikan), tarih = (c) => c.rol === 'donem';
+    const sutunlar = [...uygun.filter((c) => !tarih(c)), ...uygun.filter((c) => tarih(c) && (eylem === 'soru-x' || secili?.includes(c.ad)))];
+    if (!sutunlar.length) return `<p>${cikan ? 'Dosyada başka seri yok. Genr ile yeni bir seri üretebilirsin.' : 'Bu sayfada sayı içeren seri yok. Başka bir sayfa ya da dosya aç.'}</p>`;
+    return `<div class="hangi-seri">${sutunlar.map((c) => `<button type="button" class="seri-dugme" data-e="${eylem}" data-ad="${esc(c.ad)}"${secili ? ` aria-pressed="${secili.includes(c.ad)}"` : ''}>${esc(c.ad)}${tarih(c) ? ' <small>dönem</small>' : ''}</button>`).join('')}</div>`;
+  }
+  function baslangic() {
+    const is = ISLER.find((x) => x.k === durum.soru), [y, ...x] = durum.secim;
+    if (!is) return `<section class="basla"><h1>Bir işlem seç</h1><ul class="isler">${isler().map((i) => `<li><button type="button" data-e="is-sec" data-is="${i.k}"><b>${esc(i.ad)}</b><span>${esc(i.not)}</span></button></li>`).join('')}</ul></section>`;
+    const soru = (metin, not) => `<h2>${metin}${not ? ` <span>${not}</span>` : ''}</h2>`;
+    let govde, tamam = '';
+    if (is.k === 'kok') govde = soru('Hangi seri?') + secenekler('soru-kok');
+    else if (is.k === 'seri') {
+      govde = soru('Hangi seriler?', 'Birden çok seçebilirsin') + secenekler('soru-x', durum.secim);
+      if (y) tamam = 'Aç';
+    } else {
+      govde = soru('Neyi açıklıyorsun?', 'Bağımlı değişken, Y') + secenekler('soru-y', [y]);
+      if (y) govde += soru('Nelerle açıklıyorsun?', 'Açıklayıcı değişkenler, X') + secenekler('soru-x', x, y);
+      if (x.length) {
+        tamam = is.k === 'ardl' ? 'ARDL’yi aç' : 'Hesapla';
+        govde += `<p class="soru-komut mono">EViews komutu: ${esc(`${is.k === 'ardl' ? 'ardl' : 'ls'} ${y} c ${x.join(' ')}`.toLowerCase())}</p>`;
+      }
+    }
+    return `<section class="basla"><h1>${esc(is.ad)}</h1>${govde}<div class="eylem">${tamam ? `<button type="button" class="dugme ana" data-e="soru-tamam">${tamam}</button>` : ''}
+      ${is.k === 'denklem' ? '<button type="button" class="baglanti" data-e="dy-denklem">Denklemi kendim yazayım</button>' : ''}<button type="button" class="baglanti" data-e="soru-vazgec">Geri</button></div></section>`;
+  }
+  let soruBitti = 0;   // listede çift tıklayan, sorunun açtığı pencereyi ikinci tıklamayla değiştirmesin
+  function kokuAc(ad) { soruBitti = performance.now(); seriAc([ad]); kokAc(aktifPencere()); }
+  function isAc(k) {
+    if (k === 'panel') return panelAc();
+    if (k === 'kok' && durum.secim.length === 1) return kokuAc(durum.secim[0]);
+    if (k === 'kok') durum.secim = [];
+    durum.soru = k;
+    ciz(); pencereyeGit();
+    document.querySelector('.basla .seri-dugme')?.focus({ preventScroll: true });
   }
 
   // ---------------------------------------------------------------- pencereler
@@ -611,11 +657,10 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       ornekleriDoldur();
       return;
     }
-    const p = aktifPencere();
-    const sekmeler = durum.pencereler.length ? `<div class="sekmeler" role="tablist" aria-label="Açık pencereler">${durum.pencereler.map((q) => `<div class="sekme${q.id === durum.aktif ? ' etkin' : ''}"><button type="button" role="tab" aria-selected="${q.id === durum.aktif}" data-e="pen-sec" data-id="${q.id}">${esc(pencereBasligi(q))}</button><button type="button" class="kapat" data-e="pen-kapat" data-id="${q.id}" aria-label="${esc(pencereBasligi(q))} penceresini kapat">×</button></div>`).join('')}</div>` : '';
+    const p = durum.soru ? null : aktifPencere();
+    const sekmeler = durum.pencereler.length ? `<div class="sekmeler" role="tablist" aria-label="Açık pencereler">${durum.pencereler.map((q) => `<div class="sekme${q === p ? ' etkin' : ''}"><button type="button" role="tab" aria-selected="${q === p}" data-e="pen-sec" data-id="${q.id}">${esc(pencereBasligi(q))}</button><button type="button" class="kapat" data-e="pen-kapat" data-id="${q.id}" aria-label="${esc(pencereBasligi(q))} penceresini kapat">×</button></div>`).join('')}</div>` : '';
     let govde;
-    if (!p && durum.veri.panel) govde = '<div class="bos"><h2>Panel veri</h2><p>Kesit ve dönem sütunları tanımlı. Soldan <b>Panel</b> seçerek sabit etkiler, rassal etkiler ve Hausman testine ulaş.</p></div>';
-    else if (!p) govde = `<div class="bos"><h2>Pencere yok</h2><p>Soldaki listeden serilere sırayla dokun (ilk seçtiğin bağımlı olur) ve <b>Denklem</b>'e bas. Ya da yukarıdaki komut satırına yaz: <code>ls ${esc(ornekSpec())}</code></p></div>`;
+    if (!p || durum.soru) govde = baslangic();
     else if (p.tur === 'denklem') govde = denklemPenceresi(p);
     else if (p.tur === 'seri' || p.tur === 'grup') govde = seriPenceresi(p);
     else if (p.tur === 'ardl') govde = ardlPenceresi(p);
@@ -1719,7 +1764,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       $('komut').value = '';
       durum.komut.gecmis = [];
       durum.komut.konum = -1;
-      Object.assign(durum, { secim: [], pencereler: [], aktif: null, diyalog: null, veriHata: null });
+      Object.assign(durum, { secim: [], pencereler: [], aktif: null, diyalog: null, veriHata: null, soru: null });
       if (!hazirModel && yol.startsWith('/api/ornek/')) {
         const adlar = sayisalSutunlar().filter(c => c.rol === 'degisken').map(c => c.ad);
         if (adlar.length) {
@@ -1729,7 +1774,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
         }
       }
       if (aktifPencere()?.ornekTablo && !durum.veri.panel) ileti(null);
-      else ileti(durum.veri.panel ? 'Panel verisi açıldı. Panel düğmesiyle sabit etkiler, rassal etkiler ve Hausman testini çalıştırabilirsin.' : `${durum.veri.ad} açıldı: ${durum.veri.toplam} gözlem. Serileri sırayla seç (ilk seçilen bağımlı) ve Denklem'e bas.`);
+      else ileti(durum.veri.panel ? `${durum.veri.ad} açıldı: panel verisi, ${durum.veri.toplam} gözlem.` : `${durum.veri.ad} açıldı: ${durum.veri.toplam} gözlem.`);
     } catch (e) { durum.veriHata = e.message; }
     finally { durum.yukleniyor = false; }
     if (!hazirModel || durum.veriHata) ciz();
@@ -1776,7 +1821,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   }
   function denklemDiyalogu(p) {
     const sec = durum.secim;
-    const spec = p ? p.spec : sec.length ? [...sec, 'c'].join(' ') : '';  // EViews Open as Equation: c sonda
+    const spec = p ? p.spec : sec.length ? [sec[0], 'c', ...sec.slice(1)].join(' ') : '';  // soru ekranındaki komutla aynı sıra: y c x
     durum.diyalog = { tur: 'denklem', pencere: p ? p.id : null, spec, orneklem: p ? p.orneklem : durum.veri.orneklem_metin, kov: p ? p.kov : 'ols',
       yontem: p ? p.yontem : 'ls', araclar: p ? p.araclar : '', aracSabit: p ? p.aracSabit : true, ikiliTur: p ? p.ikiliTur : 'probit', archQ: p ? p.archQ : 1, garchP: p ? p.garchP : 1, hata: null };
     diyalogCiz();
@@ -1789,6 +1834,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     return p;
   }
   function seriAc(adlar) {
+    durum.soru = null;
     const tur = adlar.length === 1 ? 'seri' : 'grup';
     const var_ = durum.pencereler.find((q) => q.tur === tur && q.adlar.join('|') === adlar.join('|'));
     if (var_) {
@@ -1811,7 +1857,6 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   }
 
   // ---------------------------------------------------------------- komut satırı
-  const KOMUTLAR = 'Desteklenen komutlar: ls, tsls (… @ araçlar), logit, probit, binary(d=l), arch(1,1), ardl(1,1), equation ad.ls, testadd, testdrop, forecast, seri.uroot(adf), series / genr, smpl, show, delete.';
   async function komutCalistir(ham) {
     const m = ham.trim();
     if (!m) return;
@@ -1863,7 +1908,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
         if (!c) throw new Error(`${evAd(r[1])} adında seri yok.`);
         veriyiTazele(await yolla('/api/seri-sil', { veri_id: durum.veri.veri_id, ad: c.ad }));
         ileti(`${c.ad} silindi.`);
-      } else throw new Error(`Komut tanınmadı: ${m.split(/\s+/)[0]}. ${KOMUTLAR}`);
+      } else throw new Error(`Bunu tanımadım: ${m.split(/\s+/)[0]}. Buraya EViews komutu yazılır, örneğin ls ${ornekSpec()}. Komut bilmiyorsan düğmelere tıkla.`);
       $('komut').value = '';
     } catch (e) { ileti(e.message, true); }
     ciz();
@@ -1943,6 +1988,10 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     }
     pencereyeGit();
   }
+  function soruCiz(el) {
+    secimiGuncelle(); pencereCiz();
+    document.querySelector(`.basla [data-e="${el.dataset.e}"][data-ad="${CSS.escape(el.dataset.ad)}"]`)?.focus({ preventScroll: true });
+  }
   const eylemler = {
     'wf-ac': el => {
       const kapali = $('wf').classList.toggle('wf-kapali');
@@ -1951,7 +2000,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     'ana-sayfa': (el, e) => {
       e.preventDefault();
       if (durum.veri && (!ornekOturumu || calismaVar()) && !window.confirm('Ana sayfaya dönersen açık veri ve pencereler kapanır. Devam edilsin mi?')) return;
-      Object.assign(durum, { veri: null, secim: [], pencereler: [], aktif: null, diyalog: null, veriHata: null });
+      Object.assign(durum, { veri: null, secim: [], pencereler: [], aktif: null, diyalog: null, veriHata: null, soru: null });
       ornekOturumu = null;
       if (['#ols', '#film', '#ardl', '#vecm', '#turkiye'].includes(location.hash)) history.replaceState(null, '', location.href.split('#')[0]);
       ileti(null);
@@ -1966,8 +2015,24 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     'ilk-model': el => dersOrnegi('ls', el),
     'ilk-ardl': el => dersOrnegi('ardl', el),
     'ilk-vecm': el => dersOrnegi('vecm', el),
-    'ardl-ac': () => { ardlAc(); pencereyeGit(); },
-    'panel-ac': panelAc,
+    'is-sec': (el) => isAc(el.dataset.is),
+    'soru-kok': (el) => kokuAc(el.dataset.ad),
+    'soru-y': (el) => { durum.secim = [el.dataset.ad, ...durum.secim.slice(1).filter((a) => a !== el.dataset.ad)]; soruCiz(el); },
+    'soru-x': (el) => {
+      const i = durum.secim.indexOf(el.dataset.ad);
+      if (i >= 0) durum.secim.splice(i, 1); else durum.secim.push(el.dataset.ad);
+      soruCiz(el);
+    },
+    'soru-vazgec': () => { durum.soru = null; ciz(); },
+    'soru-tamam': async (el) => {
+      const [y, ...x] = durum.secim, spec = [y, 'c', ...x].join(' ');
+      if (durum.soru === 'seri') return seriAc([...durum.secim]);
+      if (durum.soru === 'ardl') { ardlAc(spec); return pencereyeGit(); }
+      if (el.disabled) return;
+      el.disabled = true; el.textContent = 'Hesaplanıyor…';
+      try { await denklemAc({ spec, orneklem: durum.veri.orneklem_metin }); } catch (e) { ileti(e.message, true); }
+      ciz(); pencereyeGit();
+    },
     excel: async (el) => {
       el.disabled = true;
       el.textContent = 'Hazırlanıyor…';
@@ -2033,26 +2098,26 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     sec: (el, e) => {
       if (e.detail === 2) return; // İkinci tıklamayı dblclick işleyecek.
       const ad = el.dataset.ad, i = durum.secim.indexOf(ad);
+      if (durum.soru === 'kok') return kokuAc(ad);
       if (i >= 0) durum.secim.splice(i, 1); else durum.secim.push(ad);
       secimiGuncelle();
+      if (durum.soru) pencereCiz();
     },
     'secim-temizle': () => {
       const ad = durum.secim[0];
       durum.secim = [];
       secimiGuncelle();
+      if (durum.soru) pencereCiz();
       $('wf').querySelector(`.wf-oge[data-ad="${CSS.escape(ad)}"]`)?.focus({ preventScroll: true });
     },
-    'ac-seri': () => { if (durum.secim.length === 1) seriAc([durum.secim[0]]); },
-    'ac-kok': () => { if (durum.secim.length === 1) { seriAc([durum.secim[0]]); kokAc(aktifPencere()); } },
     'kok-test': async (el) => {
       await kokAc(aktifPencere(), { test: el.dataset.test });
       const hedef = document.querySelector('.gor-icerik');
       if (hedef && hedef.getBoundingClientRect().top < document.querySelector('.ust').getBoundingClientRect().bottom) hedef.scrollIntoView({ block: 'start' });
     },
-    'ac-grup': () => { if (durum.secim.length) seriAc([...durum.secim]); },
     'ac-c': () => { const v = durum.pencereler.find((q) => q.tur === 'katsayi'); if (v) durum.aktif = v.id; else pencereEkle(yeniPencere('katsayi', {})); ciz(); },
     'grup-denklem': () => { durum.secim = [...aktifPencere().adlar]; secimiGuncelle(); denklemDiyalogu(null); },
-    'pen-sec': (el) => { durum.aktif = el.dataset.id; ciz(); },
+    'pen-sec': (el) => { durum.soru = null; durum.aktif = el.dataset.id; ciz(); },
     'pen-kapat': (el) => {
       const i = durum.pencereler.findIndex((q) => q.id === el.dataset.id);
       durum.pencereler.splice(i, 1);
@@ -2086,8 +2151,12 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       else { durum.diyalog = { tur: 'genr', metin: '', hata: null }; diyalogCiz(); }
     },
   };
+  // EViews alışkanlığıyla çift tıklayanın ikinci tıklaması, yeni açılan ekranda altına denk gelen düğmeye basmasın
+  let ilkTik = '';
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-e]');
+    if (e.detail > 1 && /^(is-sec|soru-)/.test(ilkTik)) { e.preventDefault(); return; }
+    ilkTik = el?.dataset.e || '';
     if (!el || el.disabled) return;
     const fn = eylemler[el.dataset.e];
     if (!durum.diyalog && (el.dataset.e.startsWith('dy-') || ['grup-denklem', 'oneri'].includes(el.dataset.e))) geriOdak = el;
@@ -2095,7 +2164,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   });
   document.addEventListener('dblclick', (e) => {
     const el = e.target.closest('.wf-oge[data-ad]');
-    if (!el) return;
+    if (!el || performance.now() - soruBitti < 700) return;
     if (!durum.secim.includes(el.dataset.ad)) durum.secim.push(el.dataset.ad);
     seriAc([el.dataset.ad]);
   });

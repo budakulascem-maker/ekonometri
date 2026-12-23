@@ -148,7 +148,10 @@ def veri_oku(baytlar: bytes, dosya_adi: str = "", sayfa: str | None = None,
                     continue
             if metin is None:
                 raise VeriHatasi("CSV dosyasının karakter kodlaması anlaşılamadı. UTF-8 olarak kaydedip yeniden yükle.")
-            df = pd.read_csv(io.StringIO(metin), sep=None, engine="python", dtype=str, header=None)
+            # Tek sütunlu dosyada pandas başlıktaki bir harfi ayırıcı sanıyor (gelir → geli).
+            ilk = [satir for satir in metin.splitlines() if satir.strip()][:2]
+            tek_sutun = not any(all(a in satir for satir in ilk) for a in ",;\t|: ")
+            df = pd.read_csv(io.StringIO(metin), sep="\x1f" if tek_sutun else None, engine="python", dtype=str, header=None)
         else:
             kitap = pd.ExcelFile(io.BytesIO(baytlar))
             sayfalar = [str(s) for s in kitap.sheet_names]
