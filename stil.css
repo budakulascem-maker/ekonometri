@@ -804,10 +804,6 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
 .gallery .flow svg,.gallery .speaker svg{width:21px;stroke-width:1.75}
 .gallery .speaker[data-state="off"]{opacity:.68}
 .gallery .speaker[data-state="off"]:hover{opacity:1}
-.speaker span{display:none}
-/* Tarayıcı sesi ilk tıklamaya kadar tutuyorsa düğme bunu yazıyla söyler. */
-.gallery .advance .speaker[data-state="wait"]{display:flex;align-items:center;gap:9px;width:auto;border-radius:42px;padding:0 17px 0 13px;font-size:15px;font-weight:600;letter-spacing:-.02em}
-.advance .speaker[data-state="wait"] span{display:inline}
 .gallery .advance button.speaker,.gallery .advance .flow{border:1px solid color-mix(in srgb,currentColor 45%,transparent);width:42px;height:42px}
 @media(max-aspect-ratio:11/10),(max-width:810px){
  .gallery .mast{align-items:center}
@@ -906,7 +902,6 @@ body.baslangic .ust,.baslangic>.komut-ileti{display:none}
 .watch small{padding-left:10px;border-left:1px solid currentColor;font-size:13px;opacity:.77;font-variant-numeric:tabular-nums}
 .gallery .watch:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
 .gallery:has(.message .oops,.message .alt:not(:empty)) .watch{visibility:hidden}
-.gallery .advance button.speaker[data-state="wait"]{width:auto}
 .gallery :is(.speaker,.flow):focus-visible{outline-offset:3px}
 body.baslangic:has(dialog[open]){overflow:hidden}
 .gallery .film-dialog{
@@ -954,13 +949,12 @@ body.baslangic:has(dialog[open]){overflow:hidden}
  .gallery .watch small{font-size:11px;padding-left:7px}
  .gallery .advance{gap:7px}
  .gallery .advance button.speaker,.gallery .advance .flow{height:38px;width:38px}
- .gallery .advance .speaker[data-state="wait"]{padding:0 10px;gap:5px;font-size:13px}
  .gallery .film-dialog{border-radius:20px}
  .film-dialog header,.film-dialog footer{padding:12px 16px}
  .film-dialog footer{align-items:stretch;flex-direction:column;gap:13px}
  .gallery .again{min-height:36px;margin-top:6px}
 }
-@media(max-width:420px){.gallery .watch small,.advance .speaker[data-state="wait"] span{display:none}}
+@media(max-width:420px){.gallery .watch small{display:none}}
 @media(max-height:550px) and (min-aspect-ratio:11/10){
  .gallery .mast{align-items:center}
  .gallery .watch{position:absolute;inset:auto;left:50%;transform:translateX(-50%)}
