@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+import birimkok_tablo as tablo
 import hesap
 from hesap import VeriHatasi
 
@@ -366,22 +367,39 @@ def _adf_test_denklemi(z: np.ndarray, gecikme: int, regresyon: str, ad: str, der
     return sonuc
 
 
-def _phillips_perron(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad):
-    """PP Z-tau, Guide II (42.13). DF denkleminde gecikmeli fark yoktur.
-    Bant kuralı Newey-West sabit, Bartlett ağırlıkları 1-j/(L+1).
-    """
-    from statsmodels.tsa.adfvalues import mackinnoncrit, mackinnonp
+def _en_cok_gecikme(T: int) -> int:
+    """EViews'in otomatik gecikme aramasındaki üst sınır, Guide II (42.26)."""
+    return int(min(T/3, 12)*(T/100)**.25)
 
+
+def _nw_bant(u: np.ndarray) -> int:
+    """Newey-West (1994) otomatik bandı, Bartlett. PP ve KPSS'te EViews'in varsayılanı."""
+    T = len(u)
+    g = [float(u[j:] @ u[:T-j])/T for j in range(int(4*(T/100)**(2/9))+1)]
+    s0, s1 = g[0] + 2*sum(g[1:]), 2*sum(j*v for j, v in enumerate(g))
+    if s0 == 0:
+        return T-1
+    return min(int(1.1447*((s1/s0)**2)**(1/3)*T**(1/3)), T-1)
+
+
+def _uzun_varyans(u: np.ndarray, bant: int) -> float:
+    """Sıfır frekansındaki spektrum, Guide II (42.21). Bartlett ağırlıkları 1-j/(bant+1)."""
+    T = len(u)
+    return float(u @ u)/T + 2*sum((1-j/(bant+1))*float(u[j:] @ u[:T-j])/T for j in range(1, min(bant, T-1)+1))
+
+
+def _phillips_perron(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad, gecikme=None):
+    """PP Z-tau, Guide II (42.13). DF denkleminde gecikmeli fark yoktur."""
     try:
         with np.errstate(invalid="raise", over="raise", divide="raise"):
             d = _adf_test_denklemi(x, 0, regresyon, kolon, derece, etiketler, artik_dahil=True)
             n, u = d["gozlem"], d.pop("_artik")
-            lag = math.floor(4*(n/100)**(2/9))
+            lag = _nw_bant(u) if gecikme is None else gecikme
             # Varyanslar n ile, DF regresyonunun standart hatası n-k ile hesaplanır.
             ham = float(u @ u)/n
             if ham <= np.finfo(float).eps*np.mean(np.diff(x)**2):
                 raise VeriHatasi("PP test denkleminde artık varyansı sıfıra çok yakın.")
-            uzun = ham + 2*sum((1-j/(lag+1))*float(u[j:] @ u[:-j])/n for j in range(1, lag+1))
+            uzun = _uzun_varyans(u, lag)
             if uzun <= 0 or not math.isfinite(uzun):
                 raise VeriHatasi("PP için geçerli bir uzun dönem varyansı hesaplanamadı.")
             ilk = d["katsayilar"][0]
@@ -393,41 +411,184 @@ def _phillips_perron(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad):
         raise
     except (ValueError, np.linalg.LinAlgError, ArithmeticError) as exc:
         raise VeriHatasi("PP test denklemi tahmin edilemedi. Seriyi ve deterministik terimleri kontrol et.") from exc
-    prob = float(mackinnonp(st, regression=regresyon, N=1))
-    kritik = mackinnoncrit(regression=regresyon, N=1, nobs=n)
+    prob, kritik = tablo.olasilik(st, regresyon, n), tablo.kritik(regresyon, n)
     karar = "Birim kök reddedildi." if prob < .05 else "Birim kök reddedilemedi."
     return {
         "test": "pp", "ad": "Phillips-Perron (PP)", "seri": kolon, "duzey": duzey_ad,
         "regresyon": reg_ad, "denklem": d, "h0": "H0: serinin birim kökü var (durağan değil)",
         "istatistik": float(st), "p": prob, "gecikme": lag, "en_cok_gecikme": None,
-        "gozlem": n, "kritik": dict(zip(("1%", "5%", "10%"), map(float, kritik))),
+        "gozlem": n, "kritik": dict(zip(("1%", "5%", "10%"), kritik)),
         "ham_varyans": ham, "uzun_varyans": uzun, "karar": "durağan" if prob < .05 else "durağan değil",
         "yorum": f"{kolon} ({duzey_ad}): p = {hesap._tr(prob, 3)}. {karar}",
-        "not": "Newey–West sabit bant kuralı ve Bartlett ağırlıkları kullanıldı. Otomatik bant seçimi farklı sonuç verebilir.",
+        "otomatik": gecikme is None,
+        "not": "İstatistik kritik değerden küçükse birim kök reddedilir. " + ("Bant Newey–West ile otomatik seçildi." if gecikme is None else "Bandı sen belirledin."),
+    }
+
+
+# DF-GLS, sabit ve trendli denklem: Elliott, Rothenberg ve Stock (1996), Tablo 1. Gözlem → %1, %5, %10.
+ERS_TREND = {50: (-3.77, -3.19, -2.89), 100: (-3.58, -3.03, -2.74), 200: (-3.46, -2.93, -2.64), math.inf: (-3.48, -2.89, -2.57)}
+# Nokta-optimal test, aynı tablo.
+ERS_NOKTA = {"c": {50: (1.87, 2.97, 3.91), 100: (1.95, 3.11, 4.17), 200: (1.91, 3.17, 4.33), math.inf: (1.99, 3.26, 4.48)},
+             "ct": {50: (4.22, 5.72, 6.77), 100: (4.26, 5.64, 6.79), 200: (4.05, 5.66, 6.86), math.inf: (3.96, 5.62, 6.89)}}
+# Ng ve Perron (2001), Tablo 1. Sıra MZa, MZt, MSB, MPT.
+NP_KRITIK = {"c": {"1%": (-13.8, -2.58, .174, 1.78), "5%": (-8.1, -1.98, .233, 3.17), "10%": (-5.7, -1.62, .275, 4.45)},
+             "ct": {"1%": (-23.8, -3.42, .143, 4.03), "5%": (-17.3, -2.91, .168, 5.48), "10%": (-14.2, -2.62, .185, 6.67)}}
+
+
+def _yari_fark(x: np.ndarray, regresyon: str, a: float):
+    """x ile deterministik terimlerin yarı farkları, Guide II (42.8)-(42.9). Döner: Z, dZ, dx."""
+    T = len(x)
+    Z = np.ones((T, 1)) if regresyon == "c" else np.column_stack([np.ones(T), np.arange(1., T+1)])
+    return Z, np.vstack([Z[:1], Z[1:]-a*Z[:-1]]), np.r_[x[0], x[1:]-a*x[:-1]]
+
+
+def _ers_a(T: int, regresyon: str) -> float:
+    return 1 - (7 if regresyon == "c" else 13.5)/T
+
+
+def _gls_ayikla(x: np.ndarray, regresyon: str) -> np.ndarray:
+    """GLS ile sabitten (ve trendden) arındırılmış seri, Guide II (42.10)-(42.11)."""
+    Z, dZ, dx = _yari_fark(x, regresyon, _ers_a(len(x), regresyon))
+    return x - Z @ np.linalg.lstsq(dZ, dx, rcond=None)[0]
+
+
+def _df_regresyonu(z: np.ndarray, p: int, bas: int, regresyon: str = "n"):
+    """D(z) = a z(-1) + b1 D(z(-1)) + ... + bp D(z(-p)) [+ sabit, trend]. İlk `bas` fark dışarıda kalır. Döner: katsayılar, artıklar."""
+    dz = np.diff(z)
+    n = len(dz) - bas
+    ek = {"n": [], "c": [np.ones(n)], "ct": [np.ones(n), np.arange(1., n+1)]}[regresyon]
+    X = np.column_stack([z[bas:-1]] + [dz[bas-j:len(dz)-j] for j in range(1, p+1)] + ek)
+    b = np.linalg.lstsq(X, dz[bas:], rcond=None)[0]
+    return b, dz[bas:] - X @ b
+
+
+def _sic_gecikme(z: np.ndarray, en_cok: int, regresyon: str = "n") -> int:
+    """Schwarz ölçütü. Bütün gecikmeler aynı örneklemde karşılaştırılır."""
+    n = len(z) - 1 - en_cok
+    def sic(p):
+        b, e = _df_regresyonu(z, p, en_cok, regresyon)
+        return n*math.log(float(e @ e)/n) + len(b)*math.log(n)
+    return min(range(en_cok+1), key=sic)
+
+
+def _ar_spektrum(z: np.ndarray, p: int, regresyon: str = "n") -> float:
+    """Sıfır frekansındaki spektrumun AR tahmini, Guide II (42.24). Artık varyansında serbestlik derecesi düzeltmesi yok."""
+    b, e = _df_regresyonu(z, p, p, regresyon)
+    f0 = float(e @ e)/len(e)/(1-float(b[1:p+1].sum()))**2
+    if not (math.isfinite(f0) and f0 > 0):
+        raise VeriHatasi("Bu seri için geçerli bir uzun dönem varyansı hesaplanamadı.")
+    return f0
+
+
+def _ers_kritik(tablo: dict, n: int) -> tuple:
+    """Tablo değerleri arasında doğrusal geçiş; 200'den sonra 1/n üzerinden sınır değere yaklaşır."""
+    if n <= 50:
+        return tablo[50]
+    if n >= 200:
+        w = 200/n
+        return tuple(w*a + (1-w)*b for a, b in zip(tablo[200], tablo[math.inf]))
+    alt, ust = (50, 100) if n < 100 else (100, 200)
+    w = (n-alt)/(ust-alt)
+    return tuple((1-w)*a + w*b for a, b in zip(tablo[alt], tablo[ust]))
+
+
+def _dfgls(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad, gecikme, en_cok):
+    """Elliott-Rothenberg-Stock DF-GLS, Guide II (42.12)."""
+    z = _gls_ayikla(x, regresyon)
+    lag = _sic_gecikme(z, en_cok) if gecikme is None else gecikme
+    d = _adf_test_denklemi(z, lag, "n", "GLSRESID", 0, etiketler[derece:] if etiketler else None)
+    st, n = d["katsayilar"][0]["t"], d["gozlem"]
+    if not math.isfinite(st):
+        raise VeriHatasi("DF-GLS test istatistiği hesaplanamadı.")
+    # Yalnız sabit varsa dağılım, deterministik terimsiz Dickey-Fuller dağılımıdır.
+    kritik = _ers_kritik(ERS_TREND, n) if regresyon == "ct" else tablo.kritik("n", n)
+    red = st < kritik[1]
+    return {
+        "test": "dfgls", "ad": "Dickey-Fuller GLS (ERS)", "seri": kolon, "duzey": duzey_ad, "regresyon": reg_ad,
+        "h0": "H0: serinin birim kökü var (durağan değil)", "denklem": d,
+        "istatistik": float(st), "p": None, "gecikme": int(lag), "otomatik": gecikme is None, "en_cok_gecikme": en_cok,
+        "gozlem": n, "kritik": dict(zip(("1%", "5%", "10%"), kritik)), "karar": "durağan" if red else "durağan değil",
+        "yorum": f"{kolon} ({duzey_ad}): istatistik %5 kritik değerin {'altında' if red else 'üstünde'}. "
+                 + ("Birim kök reddedildi." if red else "Birim kök reddedilemedi."),
+        "not": "İstatistik kritik değerden küçükse birim kök reddedilir.",
+    }
+
+
+def _ers_nokta(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad, gecikme, en_cok):
+    """Elliott-Rothenberg-Stock nokta-optimal testi, Guide II (42.17). Spektrum, düzeydeki AR denkleminden (AR spectral OLS)."""
+    T = len(x)
+    lag = _sic_gecikme(x, en_cok, regresyon) if gecikme is None else gecikme
+    f0, a = _ar_spektrum(x, lag, regresyon), _ers_a(T, regresyon)
+    def ssr(a_):
+        _, dZ, dx = _yari_fark(x, regresyon, a_)
+        e = dx - dZ @ np.linalg.lstsq(dZ, dx, rcond=None)[0]
+        return float(e @ e)
+    st = (ssr(a) - a*ssr(1.))/f0
+    kritik = _ers_kritik(ERS_NOKTA[regresyon], T)
+    red = st < kritik[1]
+    return {
+        "test": "ers", "ad": "Elliott-Rothenberg-Stock Point-Optimal", "seri": kolon, "duzey": duzey_ad, "regresyon": reg_ad, "denklem": None,
+        "h0": "H0: serinin birim kökü var (durağan değil)", "istatistik": st, "p": None,
+        "gecikme": int(lag), "otomatik": gecikme is None, "en_cok_gecikme": en_cok, "gozlem": T,
+        "kritik": dict(zip(("1%", "5%", "10%"), kritik)), "uzun_varyans": f0,
+        "ornek_bas": etiketler[derece] if etiketler else str(derece+1), "ornek_son": etiketler[-1] if etiketler else str(T+derece),
+        "karar": "durağan" if red else "durağan değil",
+        "yorum": f"{kolon} ({duzey_ad}): istatistik %5 kritik değerin {'altında' if red else 'üstünde'}. "
+                 + ("Birim kök reddedildi." if red else "Birim kök reddedilemedi."),
+        "not": "İstatistik kritik değerden küçükse birim kök reddedilir.",
+    }
+
+
+def _ng_perron(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad, gecikme, en_cok):
+    """Ng-Perron (2001) M testleri, Guide II (42.18)-(42.20). Spektrum, GLS ile arındırılmış serinin AR denkleminden (42.24)."""
+    z, T = _gls_ayikla(x, regresyon), len(x)
+    lag = _sic_gecikme(z, en_cok) if gecikme is None else gecikme
+    f0 = _ar_spektrum(z, lag)
+    c, k, son = (-7. if regresyon == "c" else -13.5), float(z[:-1] @ z[:-1])/T**2, float(z[-1])**2/T
+    if k <= 0:
+        raise VeriHatasi("Ng-Perron istatistikleri hesaplanamadı.")
+    mza, msb = (son-f0)/(2*k), math.sqrt(k/f0)
+    mpt = (c*c*k + (-c if regresyon == "c" else 1-c)*son)/f0
+    st = {"MZa": mza, "MZt": mza*msb, "MSB": msb, "MPT": mpt}
+    kritik = {o: dict(zip(st, v)) for o, v in NP_KRITIK[regresyon].items()}
+    red = sum(st[a] < kritik["5%"][a] for a in st)
+    return {
+        "test": "np", "ad": "Ng-Perron", "seri": kolon, "duzey": duzey_ad, "regresyon": reg_ad, "denklem": None,
+        "h0": "H0: serinin birim kökü var (durağan değil)", "istatistik": mza, "istatistikler": st, "p": None,
+        "gecikme": int(lag), "otomatik": gecikme is None, "en_cok_gecikme": en_cok, "gozlem": T, "kritik": kritik,
+        "uzun_varyans": f0, "ornek_bas": etiketler[derece] if etiketler else str(derece+1),
+        "ornek_son": etiketler[-1] if etiketler else str(T+derece),
+        "karar": "durağan" if red == 4 else "durağan değil" if red == 0 else "karışık",
+        "yorum": f"{kolon} ({duzey_ad}): dört istatistikten {red} tanesi %5 kritik değerin altında.",
+        "not": "Dört istatistikte de değer kritik değerden küçükse birim kök reddedilir.",
     }
 
 
 def birim_kok(df: pd.DataFrame, kolon: str, test: str = "adf", derece: int = 0, regresyon: str = "c",
-              etiketler: list | None = None) -> dict:
-    from statsmodels.tsa.stattools import adfuller, kpss
-    if test not in ("adf", "kpss", "pp"):
+              etiketler: list | None = None, gecikme: int | None = None) -> dict:
+    """gecikme: ADF, DF-GLS, ERS ve Ng-Perron'da gecikme sayısı, PP ve KPSS'te bant. Boşsa EViews'in otomatik seçimi."""
+    from statsmodels.tsa.stattools import adfuller
+    if test not in ("df", "adf", "dfgls", "pp", "kpss", "ers", "np"):
         raise VeriHatasi("Test tanınmadı.")
+    if test == "df":
+        gecikme = 0
     if derece not in (0, 1, 2):
         raise VeriHatasi("Fark derecesi 0, 1 ya da 2 olmalı.")
-    if regresyon not in ("c", "ct", "n") or (test == "kpss" and regresyon == "n"):
+    if regresyon not in ("c", "ct", "n") or (test in ("kpss", "dfgls", "ers", "np") and regresyon == "n"):
         raise VeriHatasi("Bu test için geçerli bir deterministik terim seç.")
     x = _fark_al(_seri(df, kolon), derece)
-    if etiketler is not None or test == "pp":
+    kesintisiz, test_ad = test in ("pp", "dfgls", "ers", "np"), {"pp": "PP", "dfgls": "DF-GLS", "ers": "ERS Point-Optimal", "np": "Ng-Perron"}.get(test)
+    if etiketler is not None or kesintisiz:
         dolu = pd.to_numeric(df[kolon], errors="coerce").notna().to_numpy()
         if etiketler is not None:
             etiketler = [e for e, d in zip(etiketler, dolu) if d] if len(etiketler) == len(dolu) else None
-        if test == "pp":
+        if kesintisiz:
             # İç boşluklardan iki ayrı dönemi bitişik sayarak fark üretme.
             if np.any(np.diff(np.flatnonzero(dolu)) != 1) or (
                     pd.api.types.is_integer_dtype(df.index) and np.any(np.diff(df.index[dolu]) != 1)):
-                raise VeriHatasi("PP testi için arada eksik gözlem olmayan kesintisiz bir dönem seç.")
+                raise VeriHatasi(f"{test_ad} testi için arada eksik gözlem olmayan kesintisiz bir dönem seç.")
             if not np.isfinite(x).all():
-                raise VeriHatasi("PP testi sonlu sayısal gözlemler gerektirir.")
+                raise VeriHatasi(f"{test_ad} testi sonlu sayısal gözlemler gerektirir.")
             if etiketler:
                 from cekirdek import donem_kontrol
                 donem_kontrol(etiketler)
@@ -440,19 +601,30 @@ def birim_kok(df: pd.DataFrame, kolon: str, test: str = "adf", derece: int = 0, 
     reg_ad = {"c": "sabit", "ct": "sabit ve trend", "n": "hiçbiri"}[regresyon]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
+        ust = T-2 if test in ("pp", "kpss") else (T-{"c": 1, "ct": 2, "n": 0}[regresyon]-4)//2
+        if gecikme is not None and not 0 <= gecikme <= ust:
+            raise VeriHatasi(f"Bu seri için en fazla {ust} seçebilirsin.")
         if test == "pp":
-            return _phillips_perron(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad)
-        if test == "adf":
-            ntrend = {"c": 1, "ct": 2, "n": 0}[regresyon]
-            izin = int(math.ceil(T / 2.0 - 1 - ntrend)) - 1   # statsmodels: maxlag < T/2 - 1 - ntrend
-            if izin < 0:
-                raise VeriHatasi(f"Gözlem sayısı ({T}) bu denklem için az. Daha çok gözlem ya da daha yalın bir denklem seç.")
-            maxlag = min(int(12 * (T / 100.0) ** 0.25), izin)
+            return _phillips_perron(x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad, gecikme)
+        if test in ("dfgls", "ers", "np"):
             try:
-                st, p, lag, nobs, crit, _ = adfuller(x, maxlag=maxlag, regression=regresyon, autolag="BIC")
+                return {"dfgls": _dfgls, "ers": _ers_nokta, "np": _ng_perron}[test](x, kolon, derece, regresyon, etiketler, duzey_ad, reg_ad,
+                                                                   gecikme, _en_cok_gecikme(T))
+            except VeriHatasi:
+                raise
+            except (ValueError, ArithmeticError, np.linalg.LinAlgError) as exc:
+                raise VeriHatasi(f"{kolon} serisiyle {test_ad} testi yapılamadı. Seriyi ve seçimleri kontrol et.") from exc
+        if test in ("df", "adf"):
+            maxlag = _en_cok_gecikme(T)
+            try:
+                if gecikme is None:
+                    st, _, lag, nobs, *_ = adfuller(x, maxlag=maxlag, regression=regresyon, autolag="BIC")
+                else:
+                    st, _, lag, nobs, *_ = adfuller(x, maxlag=gecikme, regression=regresyon, autolag=None)
             except (ValueError, np.linalg.LinAlgError):
                 raise VeriHatasi(f"{kolon} serisiyle bu ayarlarda ADF testi yapılamadı. Gözlem sayısı az olabilir; "
                                  "daha yalın bir denklem seç.")
+            p, crit = tablo.olasilik(st, regresyon, nobs), dict(zip(("1%", "5%", "10%"), tablo.kritik(regresyon, nobs)))
             durag = p < 0.05
             denklem = None
             try:
@@ -461,27 +633,36 @@ def birim_kok(df: pd.DataFrame, kolon: str, test: str = "adf", derece: int = 0, 
                 pass
             return {
                 "denklem": denklem,
-                "test": "adf", "ad": "Genişletilmiş Dickey-Fuller (ADF)", "seri": kolon, "duzey": duzey_ad, "regresyon": reg_ad,
+                "test": test, "ad": "Dickey-Fuller (DF)" if test == "df" else "Genişletilmiş Dickey-Fuller (ADF)", "otomatik": gecikme is None, "seri": kolon, "duzey": duzey_ad, "regresyon": reg_ad,
                 "h0": "H0: serinin birim kökü var (durağan değil)",
                 "istatistik": float(st), "p": float(p), "gecikme": int(lag), "en_cok_gecikme": maxlag,
-                "gozlem": int(nobs), "kritik": {k_: float(v) for k_, v in crit.items()},
+                "gozlem": int(nobs), "kritik": crit,
                 "karar": "durağan" if durag else "durağan değil",
                 "yorum": (f"{kolon} ({duzey_ad}): p = {hesap._tr(p, 3)}. " +
                           ("Birim kök reddedildi, seri durağan." if durag
                            else "Birim kök reddedilemedi, seri durağan değil.")),
-                "not": "Gecikme SIC (BIC) ile seçildi. Kritik değerler ve p-değeri statsmodels'in MacKinnon yaklaşımından gelir; EViews ile küçük farklar olabilir.",
+                "not": ("Gecikmesiz ADF denklemidir, EViews'te Lag length → User specified: 0 ile aynı tablo çıkar. " if test == "df" else "")
+                       + "p değeri 0,05'ten küçükse birim kök reddedilir. p değeri EViews'ten dördüncü basamakta ayrılabilir.",
             }
-        st, p, lag, crit = kpss(x, regression=regresyon, nlags="auto")
+        # KPSS, Guide II (42.15): artıkların birikimli toplamı bölü uzun dönem varyansı.
+        Z = np.ones((T, 1)) if regresyon == "c" else np.column_stack([np.ones(T), np.arange(T)])
+        u = x - Z @ np.linalg.lstsq(Z, x, rcond=None)[0]
+        lag = _nw_bant(u) if gecikme is None else gecikme
+        ham, uzun, S = float(u @ u)/T, _uzun_varyans(u, lag), np.cumsum(u)
+        if ham <= np.finfo(float).eps*np.mean(x**2) or uzun <= 0:
+            raise VeriHatasi("KPSS için geçerli bir uzun dönem varyansı hesaplanamadı.")
+        st = float(S @ S)/T**2/uzun
+        crit = dict(zip(("1%", "5%", "10%"), (.739, .463, .347) if regresyon == "c" else (.216, .146, .119)))
         reddet = st > crit["5%"]
         return {
             "test": "kpss", "ad": "Kwiatkowski-Phillips-Schmidt-Shin (KPSS)", "seri": kolon, "duzey": duzey_ad, "regresyon": reg_ad,
             "h0": "H0: seri durağan",
-            "istatistik": float(st), "p": None, "gecikme": int(lag), "en_cok_gecikme": None, "gozlem": T,
-            "kritik": {k_: float(v) for k_, v in crit.items()},
+            "istatistik": float(st), "p": None, "gecikme": int(lag), "otomatik": gecikme is None, "en_cok_gecikme": None,
+            "gozlem": T, "kritik": crit, "ham_varyans": ham, "uzun_varyans": uzun,
             "karar": "durağan değil" if reddet else "durağan",
             "yorum": (f"{kolon} ({duzey_ad}): istatistik %5 kritik değerin {'üstünde' if reddet else 'altında'}. " +
                       ("Durağanlık reddedildi, seri durağan değil." if reddet else "Durağanlık reddedilemedi.")),
-            "not": "Bant genişliği statsmodels'in otomatik seçimiyle belirlendi; EViews Newey-West otomatik bandı farklı olabilir.",
+            "not": "KPSS'te sıfır hipotezi durağanlıktır. İstatistik kritik değerden büyükse seri durağan değildir.",
         }
 
 

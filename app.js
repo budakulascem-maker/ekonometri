@@ -398,7 +398,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     try {
       sessionStorage.setItem('ekonometri8', JSON.stringify({
         veri_id: durum.veri && durum.veri.veri_id, secim: durum.secim, aktif: durum.aktif, sayac: durum.sayac,
-        pencereler: durum.pencereler.map((p) => ({ id: p.id, tur: p.tur, ornekTablo: p.ornekTablo, ad: p.ad, spec: p.spec, alanlar: p.alanlar, yontem: p.yontem, araclar: p.araclar, aracSabit: p.aracSabit, ikiliTur: p.ikiliTur, archQ: p.archQ, garchP: p.garchP, kov: p.kov, orneklem: p.orneklem, ayar: p.ayar, chow: p.chow, gorunum: p.gorunum, het: p.het, adlar: p.adlar, waldMetin: p.wald && p.wald.metin, kok: p.kok && { test: p.kok.test, derece: p.kok.derece, reg: p.kok.reg } })),
+        pencereler: durum.pencereler.map((p) => ({ id: p.id, tur: p.tur, ornekTablo: p.ornekTablo, ad: p.ad, spec: p.spec, alanlar: p.alanlar, yontem: p.yontem, araclar: p.araclar, aracSabit: p.aracSabit, ikiliTur: p.ikiliTur, archQ: p.archQ, garchP: p.garchP, kov: p.kov, orneklem: p.orneklem, ayar: p.ayar, chow: p.chow, gorunum: p.gorunum, het: p.het, adlar: p.adlar, waldMetin: p.wald && p.wald.metin, kok: p.kok && { test: p.kok.test, derece: p.kok.derece, reg: p.kok.reg, gec: p.kok.gec } })),
       }));
     } catch (e) { /* tarayıcı izin vermiyorsa oturum tutulmaz */ }
   }
@@ -433,7 +433,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     durum.sayac += 1;
     const p = { id: 'p' + durum.sayac, tur, alanlar: o.alanlar || {}, raporlar: {}, ad: (o && o.ad) || 'UNTITLED', gorunum: (o && o.gorunum) || null };
     if (tur === 'denklem') Object.assign(p, { spec: o.spec, yontem: o.yontem || 'ls', araclar: o.araclar || '', aracSabit: o.aracSabit !== false, ikiliTur: o.ikiliTur || 'probit', archQ: o.archQ || 1, garchP: o.garchP === undefined ? 1 : o.garchP, kov: o.kov || 'ols', orneklem: o.orneklem || '', ayar: Object.assign({ bg: 2, arch: 1, reset: 1 }, o.ayar || {}), chow: o.chow === undefined ? null : o.chow, het: o.het || 'bpg', gorunum: p.gorunum || 'cikti', sonuc: null, halka: null, wald: { metin: '', sonuc: null, hata: null } });
-    if (tur === 'seri' || tur === 'grup') Object.assign(p, { adlar: o.adlar, ornekTablo: o.ornekTablo, veri: null, gorunum: p.gorunum || 'tablo', kok: { test: 'adf', derece: 0, reg: 'c', sonuc: null, hata: null } });
+    if (tur === 'seri' || tur === 'grup') Object.assign(p, { adlar: o.adlar, ornekTablo: o.ornekTablo, veri: null, gorunum: p.gorunum || 'tablo', kok: { test: 'adf', derece: 0, reg: 'c', gec: '', sonuc: null, hata: null } });
     if (tur === 'panel' || tur === 'ardl') p.spec = o.spec || '';
     return p;
   }
@@ -451,7 +451,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   function veriyiTazele(v) {
     durum.veri = v;
     durum.secim = durum.secim.filter(seriVar);
-    durum.pencereler.forEach((p) => { if (p.tur === 'seri' || p.tur === 'grup') { p.veri = null; p.raporlar = {}; p.kok.sonuc = null; } });
+    durum.pencereler.forEach((p) => { if (p.tur === 'seri' || p.tur === 'grup') { p.veri = null; p.raporlar = {}; Object.assign(p.kok, { sonuc: null, hata: null, bekle: false, istek: null }); } });
     durum.pencereler = durum.pencereler.filter((p) => !(p.tur === 'seri' || p.tur === 'grup') || p.adlar.every(seriVar));
     if (!durum.pencereler.some((p) => p.id === durum.aktif)) durum.aktif = (durum.pencereler[durum.pencereler.length - 1] || {}).id || null;
   }
@@ -492,7 +492,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   }
   function secimiGuncelle() {
     const wf = $('wf'), n = durum.secim.length;
-    wf.querySelector('[data-e="ac-seri"]').disabled = n !== 1;
+    wf.querySelectorAll('[data-e="ac-seri"], [data-e="ac-kok"]').forEach((el) => { el.disabled = n !== 1; });
     wf.querySelector('[data-e="ac-grup"]').disabled = !n;
     wf.querySelector('.wf-durum').innerHTML = secimMetni();
     const sira = new Map(durum.secim.map((ad, i) => [ad, i + 1]));
@@ -538,7 +538,8 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
         <button type="button" class="dugme ana" data-e="dy-denklem" title="Seçili serilerle Equation Estimation penceresini aç">Denklem</button>
         <button type="button" class="dugme ince" data-e="ac-grup"${n ? '' : ' disabled'} title="Seçili serileri grup olarak aç">Grup</button>
         <button type="button" class="dugme ince" data-e="ac-seri"${n === 1 ? '' : ' disabled'} title="Tek seri seçiliyken açar">Seri</button>
-        ${!v.panel && v.yapi !== 'kesit' ? '<button type="button" class="dugme ince" data-e="ardl-ac" title="Kısa ve uzun dönem ilişkilerini incele">ARDL</button>' : ''}
+        ${!v.panel && v.yapi !== 'kesit' ? `<button type="button" class="dugme ince" data-e="ac-kok"${n === 1 ? '' : ' disabled'} title="Tek seri seçiliyken açar: ADF, DF-GLS, PP, KPSS, ERS, Ng-Perron">Birim kök</button>
+        <button type="button" class="dugme ince" data-e="ardl-ac" title="Kısa ve uzun dönem ilişkilerini incele">ARDL</button>` : ''}
         <button type="button" class="dugme ince" data-e="panel-ac">Panel</button>
         <button type="button" class="dugme ince" data-e="dy-genr" title="Yeni seri üret (series)">Genr</button>
         <button type="button" class="dugme ince" data-e="dy-sample" title="Örneklemi ayarla (smpl)">Sample</button>
@@ -637,6 +638,8 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     }
     gezinmeDuzeni();
     if (p && (p.tur === 'seri' || p.tur === 'grup') && !p.veri && !p.yukleniyor) seriVerisiAl(p);
+    // Örneklem ya da veri değişti: açık duran birim kök testini yeniden hesapla.
+    if (p?.gorunum === 'kok' && !p.kok.sonuc && !p.kok.hata && !p.kok.bekle) kokAc(p);
   }
   function pencereBasligi(p) {
     if (p.ornekTablo) return 'Veri tablosu';
@@ -689,8 +692,8 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     const g = GORUNUMLER.filter((x) => x.grup || (IZIN[s.yontem] ? IZIN[s.yontem].includes(x.k) : !(x.ls || x.arch) || (x.arch ? false : s.yontem !== 'tsls')));  // LS'te s.yontem görünen ad
     return g.filter((x, i) => !x.grup || (g[i + 1] && !g[i + 1].grup));
   }
-  function gorunumMenusu(liste) {
-    return `<nav class="gorunumler" aria-label="View"><div class="gor-ust"><p class="et" lang="en">View</p>
+  function gorunumMenusu(liste, sinif = '') {
+    return `<nav class="gorunumler${sinif}" aria-label="View"><div class="gor-ust"><p class="et" lang="en">View</p>
       <div class="gor-oklar"><button type="button" data-e="gor-kaydir" data-yon="-1" aria-label="Önceki görünümler">‹</button>
       <button type="button" data-e="gor-kaydir" data-yon="1" aria-label="Sonraki görünümler">›</button></div></div><ul>${liste}</ul></nav>`;
   }
@@ -1275,7 +1278,9 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     if (!arkaPlanda) ciz();
   }
 
-  const SERI_GOR = [{ k: 'tablo', ad: 'Spreadsheet' }, { k: 'istat', ad: 'Descriptive Statistics' }, { k: 'kok', ad: 'Unit Root Test' }];
+  // Testlerin sırası ve adları EViews'in Unit Root Test penceresiyle aynı. Dickey-Fuller, gecikmesiz ADF'dir.
+  const KOK_TEST = [['adf', 'Augmented Dickey-Fuller'], ['dfgls', 'Dickey-Fuller GLS (ERS)'], ['pp', 'Phillips-Perron'], ['kpss', 'Kwiatkowski-Phillips-Schmidt-Shin'], ['ers', 'Elliott-Rothenberg-Stock Point-Optimal'], ['np', 'Ng-Perron'], ['df', 'Dickey-Fuller']];
+  const SERI_GOR = [{ k: 'tablo', ad: 'Spreadsheet' }, { k: 'istat', ad: 'Descriptive Statistics' }, { grup: 'Unit Root Test' }, ...KOK_TEST.map(([test, ad]) => ({ k: 'kok', test, ad }))];
   const GRUP_GOR = [{ k: 'tablo', ad: 'Spreadsheet' }, { k: 'istat', ad: 'Descriptive Stats' }, { k: 'kor', ad: 'Correlation' }, ...GRUP_ANALIZ];
   const ISTAT_SATIR = [['Mean', 'ortalama'], ['Median', 'ortanca'], ['Maximum', 'en_buyuk'], ['Minimum', 'en_kucuk'], ['Std. Dev.', 'std'], ['Skewness', 'carpiklik'], ['Kurtosis', 'basiklik'], ['Jarque-Bera', 'jb'], ['Probability', 'jb_p'], ['Sum', 'toplam'], ['Sum Sq. Dev.', 'kare_sapma'], ['Observations', 'gozlem']];
   const istatDeger = (st, a) => a === 'gozlem' ? String(st.gozlem) : a === 'jb_p' ? fEv(st.jb_p, 6) : fEv(st[a]);
@@ -1421,7 +1426,12 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   }
   function seriPenceresi(p) {
     const seri = p.tur === 'seri', gorler = seri ? SERI_GOR : GRUP_GOR;
-    const liste = gorler.map((g) => `<li><button type="button" class="gor${p.gorunum === g.k ? ' etkin' : ''}" data-e="gor" data-k="${g.k}"${p.gorunum === g.k ? ' aria-current="true"' : ''}>${esc(g.ad)}</button></li>`).join('');
+    const zamansiz = durum.veri.panel || durum.veri.yapi === 'kesit';
+    const liste = gorler.map((g) => {
+      if (g.grup) return `<li class="gor-grup" lang="en">${esc(g.grup)}</li>`;
+      const etkin = p.gorunum === g.k && (!g.test || g.test === p.kok.test);
+      return `<li><button type="button" class="gor${etkin ? ' etkin' : ''}${g.test && zamansiz ? ' soluk' : ''}" ${g.test ? `data-e="kok-test" data-test="${g.test}"` : `data-e="gor" data-k="${g.k}"`}${etkin ? ' aria-current="true"' : ''}>${esc(g.ad)}</button></li>`;
+    }).join('');
     const d = p.veri;
     const onizleme = p.ornekTablo && p.gorunum === 'tablo';
     const turkiye = onizleme && p.ornekTablo === 'pwt';
@@ -1447,22 +1457,64 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     return `<div class="pen-bas"><div><p class="ust-yazi">${esc(ust)}</p>
         <h1 class="pen-baslik">${esc(baslik)}</h1></div>
         <div class="arac">${eylem}<button type="button" class="baglanti" data-e="yazdir">Yazdır</button></div></div>
-      <div class="denk-izgara iki-sutun">${gorunumMenusu(liste)}<div class="gor-icerik">${icerik}</div></div>`;
+      <div class="denk-izgara iki-sutun">${gorunumMenusu(liste, seri ? ' sarili' : '')}<div class="gor-icerik">${icerik}</div></div>`;
+  }
+  const kokYalin = (test) => ['df', 'adf', 'pp'].includes(test);   // yalnız bu testler sabitsiz denklemi kabul eder
+  // Seçim değişince test kendiliğinden yeniden hesaplanır. Yeni sonuç gelene kadar eskisi soluk durur.
+  async function kokAc(p, degisen = {}) {
+    const k = p.kok;
+    if (degisen.test && degisen.test !== k.test) k.gec = '';   // gecikme ile bant aynı alanda, başka teste taşınmaz
+    Object.assign(k, degisen);
+    if (k.reg === 'n' && !kokYalin(k.test)) k.reg = 'c';
+    const istek_ = k.istek = {};
+    p.gorunum = 'kok'; k.hata = null; k.bekle = true;
+    const odak = document.activeElement?.closest('#pencere') ? document.activeElement.id : null;
+    const odakla = () => { const el = odak === null ? null : $(odak) || document.querySelector('.gor.etkin'); el?.focus({ preventScroll: true }); };
+    ciz(); odakla();
+    let sonuc = null, hata = null;
+    try { sonuc = await yolla('/api/birimkok', { veri_id: durum.veri.veri_id, seri: p.adlar[0], test: k.test, derece: k.derece, regresyon: k.reg, gecikme: k.gec === '' ? null : k.gec }); }
+    catch (er) { hata = er.message; }
+    if (p.kok !== k || k.istek !== istek_) return;             // bu arada başka bir seçim yapıldı
+    Object.assign(k, { sonuc, hata, bekle: false, ayar: { derece: k.derece, reg: k.reg } });
+    if (aktifPencere() !== p || p.gorunum !== 'kok') return;
+    const alan = document.activeElement?.closest('#pencere');
+    pencereCiz();
+    if (alan) odakla();
+  }
+  // EViews: seri.uroot(ers, exog=trend, dif=1, lag=0). Eski yazım (c, t, n) da geçer.
+  async function kokKomutu(ad, metin) {
+    const c = sayisalSutunlar().find((x) => x.ad.toLowerCase() === ad.toLowerCase());
+    if (!c) throw new Error(`${evAd(ad)} adında seri yok.`);
+    const k = { test: 'adf', derece: 0, reg: 'c', gec: '' };
+    for (const o of metin.toLowerCase().split(',').map((x) => x.replace(/\s/g, '')).filter(Boolean)) {
+      const [ad_, deger] = o.split('='), reg = { const: 'c', c: 'c', trend: 'ct', t: 'ct', none: 'n', n: 'n' }[ad_ === 'exog' ? deger : o];
+      if (KOK_TEST.some(([t]) => t === o)) k.test = o;
+      else if (reg) k.reg = reg;
+      else if (ad_ === 'dif' && /^[012]$/.test(deger)) k.derece = Number(deger);
+      else if (['lag', 'b', 'band'].includes(ad_) && /^\d{1,2}$/.test(deger)) k.gec = Number(deger);
+      else if (!['lagmethod=sic', 'b=nw', 'band=nw'].includes(o)) throw new Error(`uroot seçeneği tanınmadı: ${o}. Örnek: ${c.ad.toLowerCase()}.uroot(np, trend, dif=1). Testler: adf, dfgls, pp, kpss, ers, np, df.`);
+    }
+    if (k.reg === 'n' && !kokYalin(k.test)) throw new Error('Bu test sabit ya da sabit ve trend ister: const veya trend yaz.');
+    seriAc([c.ad]);
+    const p = aktifPencere();
+    await kokAc(p, k);
+    if (p.kok.hata) throw new Error(p.kok.hata);
+    ileti(`Unit Root Test: ${evAd(c.ad)} · ${KOK_TEST.find(([t]) => t === k.test)[1]}`);
   }
   function birimKokGorunumu(p) {
-    const k = p.kok;
+    const k = p.kok, bant = k.test === 'pp' || k.test === 'kpss';
     const secim = (id, d, sec_, sec2) => `<select id="${id}" data-d="kok" data-k="${d}">${sec_.map(([v, a]) => `<option value="${v}"${String(v) === String(sec2) ? ' selected' : ''}>${a}</option>`).join('')}</select>`;
-    const regler = [['c', 'Intercept'], ['ct', 'Trend and intercept']].concat(k.test !== 'kpss' ? [['n', 'None']] : []);
-    return `<form class="gor-ayar" data-f="kok">
-        <div class="alan gor-alan"><label for="k-test">Test type</label>${secim('k-test', 'test', [['adf', 'Augmented Dickey-Fuller'], ['pp', 'Phillips-Perron'], ['kpss', 'Kwiatkowski-Phillips-Schmidt-Shin']], k.test)}</div>
+    const regler = [['c', 'Intercept'], ['ct', 'Trend and intercept']].concat(kokYalin(k.test) ? [['n', 'None']] : []);
+    const gecler = [['', bant ? 'Automatic (Newey-West)' : 'Automatic (SIC)']].concat(Array.from({ length: 13 }, (_, i) => [i, i]));
+    return `<div class="gor-ayar">
         <div class="alan gor-alan"><label for="k-derece">Test for unit root in</label>${secim('k-derece', 'derece', [[0, 'Level'], [1, '1st difference'], [2, '2nd difference']], k.derece)}</div>
         <div class="alan gor-alan"><label for="k-reg">Include in test equation</label>${secim('k-reg', 'reg', regler, k.reg)}</div>
-        <button type="submit" class="dugme ince">Testi çalıştır</button></form>
-      ${k.hata ? `<p class="hata" role="alert">${esc(k.hata)}</p>` : ''}${k.sonuc ? birimKokKarti(k.sonuc, p.adlar[0], k) : ''}`;
+        ${k.test === 'df' ? '' : `<div class="alan gor-alan"><label for="k-gec">${bant ? 'Bandwidth' : 'Lag length'}</label>${secim('k-gec', 'gec', gecler, k.gec)}</div>`}</div>
+      ${k.hata ? `<p class="hata" role="alert">${esc(k.hata)}</p>` : ''}${k.sonuc ? `<div class="kok-sonuc"${k.bekle ? ' aria-busy="true"' : ''}>${birimKokKarti(k.sonuc, p.adlar[0], k.ayar)}</div>` : k.bekle ? '<p class="mono">Hesaplanıyor…</p>' : ''}`;
   }
   function adfDenklemKarti(r) {
     const d = r.denklem, z = r.zaman || {};
-    const baslik = r.test === 'pp' ? 'Phillips-Perron Test Equation' : 'Augmented Dickey-Fuller Test Equation';
+    const baslik = { pp: 'Phillips-Perron Test Equation', dfgls: 'DF-GLS Test Equation on GLS Detrended Residuals' }[r.test] || 'Augmented Dickey-Fuller Test Equation';
     return evKart(baslik, [
       { ust: [baslik, `Dependent Variable: ${d.bagimli}`, 'Method: Least Squares', `Date: ${z.tarih || ''}   Time: ${z.saat || ''}`,
         `Sample (adjusted): ${d.ornek_bas} ${d.ornek_son}`, `Included observations: ${d.gozlem} after adjustments`] },
@@ -1472,21 +1524,50 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
     const sa = [evAd(ad), `D(${evAd(ad)})`, `D(${evAd(ad)},2)`][k.derece];
     const exo = { c: 'Constant', ct: 'Constant, Linear Trend', n: 'None' }[k.reg];
     const kr = (y) => fEv(r.kritik[y]);
+    const sabit = r.otomatik === false;
+    const gec = sabit ? '(Fixed)' : `(Automatic - based on SIC, maxlag=${r.en_cok_gecikme})`, bant = sabit ? '(User-specified)' : '(Newey-West automatic)';
+    const not = `<p class="mono">${esc(r.not)}</p>`;
+    const az = (sinir, ad_) => r.gozlem < sinir ? [`Warning: ${ad_} calculated for ${sinir} observations`, `and may not be accurate for a sample size of ${r.gozlem}`] : [];
+    const mac = ['*MacKinnon (1996) one-sided p-values.', ...az(20, 'Probabilities and critical values')];
+    if (r.test === 'ers') {
+      return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Lag length: ${r.gecikme} (Spectral OLS AR ${sabit ? 'with fixed lag' : `based on SIC, maxlag=${r.en_cok_gecikme}`})`,
+        `Sample${k.derece ? ' (adjusted)' : ''}: ${r.ornek_bas} ${r.ornek_son}`, `Included observations: ${r.gozlem}${k.derece ? ' after adjustments' : ''}`] },
+        { tablo: { bas: ['', 'P-Statistic'], satir: [['Elliott-Rothenberg-Stock test statistic', fEv(r.istatistik)], ['Test critical values:  1% level', kr('1%')], ['5% level', kr('5%')], ['10% level', kr('10%')]] } },
+        { ust: ['*Elliott-Rothenberg-Stock (1996, Table 1)', ...az(50, 'Test critical values')] },
+        { tablo: { bas: ['', 'Variance'], satir: [['HAC corrected variance (Spectral OLS autoregression)', fEv(r.uzun_varyans)]] } }]) + not;
+    }
+    if (r.test === 'np') {
+      const ad_ = ['MZa', 'MZt', 'MSB', 'MPT'], say = (v) => fEv(v, Math.max(0, 6 - String(Math.trunc(Math.abs(v))).length));
+      const satir = (bas, o) => [bas, ...ad_.map((a) => say(o[a]))];
+      return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Lag length: ${r.gecikme} (Spectral GLS-detrended AR ${sabit ? 'with fixed lag' : `based on SIC, maxlag=${r.en_cok_gecikme}`})`,
+        `Sample${k.derece ? ' (adjusted)' : ''}: ${r.ornek_bas} ${r.ornek_son}`, `Included observations: ${r.gozlem}${k.derece ? ' after adjustments' : ''}`] },
+        { tablo: { bas: ['', ...ad_], satir: [satir('Ng-Perron test statistics', r.istatistikler), satir('Asymptotic critical values*:  1%', r.kritik['1%']), satir('5%', r.kritik['5%']), satir('10%', r.kritik['10%'])] } },
+        { ust: ['*Ng-Perron (2001, Table 1)'] },
+        { tablo: { bas: ['', 'Variance'], satir: [['HAC corrected variance (Spectral GLS-detrended AR)', fEv(r.uzun_varyans)]] } }]) + not;
+    }
+    if (r.test === 'dfgls') {
+      const ers = k.reg === 'ct';
+      return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Lag Length: ${r.gecikme} ${gec}`] },
+        { tablo: { bas: ['', 't-Statistic'], satir: [['Elliott-Rothenberg-Stock DF-GLS test statistic', fEv(r.istatistik)], ['Test critical values:  1% level', kr('1%')], ['5% level', kr('5%')], ['10% level', kr('10%')]] } },
+        { ust: ers ? ['*Elliott-Rothenberg-Stock (1996, Table 1)', ...az(50, 'Test critical values')] : ['*MacKinnon (1996)'] }])
+        + adfDenklemKarti(r) + not;
+    }
     if (r.test === 'pp') {
-      return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Bandwidth: ${r.gecikme} (Newey-West fixed) using Bartlett kernel`] },
+      return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Bandwidth: ${r.gecikme} ${bant} using Bartlett kernel`] },
         { tablo: { bas: ['', 'Adj. t-Stat', 'Prob.*'], satir: [['Phillips-Perron test statistic', fEv(r.istatistik), fEv(r.p, 4)], ['Test critical values:  1% level', kr('1%'), ''], ['5% level', kr('5%'), ''], ['10% level', kr('10%'), '']] } },
-        { ust: ['*MacKinnon (1994) one-sided p-values.'] },
+        { ust: mac },
         { tablo: { bas: ['', 'Variance'], satir: [['Residual variance (no correction)', fEv(r.ham_varyans)], ['HAC corrected variance (Bartlett kernel)', fEv(r.uzun_varyans)]] } }])
-        + (r.denklem ? adfDenklemKarti(r) : '') + `<p class="mono">${esc(r.not)}</p>`;
+        + (r.denklem ? adfDenklemKarti(r) : '') + not;
     }
-    if (r.test === 'adf') {
-      return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Lag Length: ${r.gecikme} (Automatic - based on SIC, maxlag=${r.en_cok_gecikme})`] },
+    if (r.test === 'adf' || r.test === 'df') {
+      return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} has a unit root`, `Exogenous: ${exo}`, `Lag Length: ${r.gecikme} ${gec}`] },
         { tablo: { bas: ['', 't-Statistic', 'Prob.*'], satir: [['Augmented Dickey-Fuller test statistic', fEv(r.istatistik), fEv(r.p, 4)], ['Test critical values:  1% level', kr('1%'), ''], ['5% level', kr('5%'), ''], ['10% level', kr('10%'), '']] } },
-        { ust: ['*MacKinnon (1996) one-sided p-values.'] }]) + (r.denklem ? adfDenklemKarti(r) : '') + `<p class="mono">${esc(r.not)}</p>`;
+        { ust: mac }]) + (r.denklem ? adfDenklemKarti(r) : '') + not;
     }
-    return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} is stationary`, `Exogenous: ${exo}`, `Bandwidth: ${r.gecikme} (automatic) using Bartlett kernel`] },
+    return evKart('Unit Root Test', [{ ust: [`Null Hypothesis: ${sa} is stationary`, `Exogenous: ${exo}`, `Bandwidth: ${r.gecikme} ${bant} using Bartlett kernel`] },
       { tablo: { bas: ['', '', 'LM-Stat.'], satir: [['Kwiatkowski-Phillips-Schmidt-Shin test statistic', '', fEv(r.istatistik)], ['Asymptotic critical values*:', '1% level', kr('1%')], ['', '5% level', kr('5%')], ['', '10% level', kr('10%')]] } },
-      { ust: ['*Kwiatkowski-Phillips-Schmidt-Shin (1992, Table 1)'] }]) + `<p class="mono">${esc(r.not)}</p>`;
+      { ust: ['*Kwiatkowski-Phillips-Schmidt-Shin (1992, Table 1)'] },
+      { tablo: { bas: ['', 'Variance'], satir: [['Residual variance (no correction)', fEv(r.ham_varyans)], ['HAC corrected variance (Bartlett kernel)', fEv(r.uzun_varyans)]] } }]) + not;
   }
   function katsayiPenceresi() {
     const d = [...durum.pencereler].reverse().find((p) => p.tur === 'denklem' && p.sonuc);
@@ -1730,7 +1811,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
   }
 
   // ---------------------------------------------------------------- komut satırı
-  const KOMUTLAR = 'Desteklenen komutlar: ls, tsls (… @ araçlar), logit, probit, binary(d=l), arch(1,1), ardl(1,1), equation ad.ls, testadd, testdrop, forecast, series / genr, smpl, show, delete.';
+  const KOMUTLAR = 'Desteklenen komutlar: ls, tsls (… @ araçlar), logit, probit, binary(d=l), arch(1,1), ardl(1,1), equation ad.ls, testadd, testdrop, forecast, seri.uroot(adf), series / genr, smpl, show, delete.';
   async function komutCalistir(ham) {
     const m = ham.trim();
     if (!m) return;
@@ -1751,6 +1832,7 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
           await analizCalistir(p, k === 'forecast' ? { ad, aralik: aralik.join(' ') || p.orneklem, dinamik: '0' } : { terimler: r[3] });
         }
       }
+      else if ((r = m.match(/^(\S+?)\.uroot(?:\s*\(([^)]*)\))?$/i))) await kokKomutu(r[1], r[2] || '');
       else if ((r = m.match(/^ardl(?:\s*\(\s*(\d+)\s*,\s*(\d+(?:\s*,\s*\d+)*)\s*\))?\s+(.+)$/i))) {
         const p = Number(r[1] ?? 1);
         if (p < 1 || p > 12) throw new Error('p için 1–12 arasında bir tam sayı seç.');
@@ -1961,6 +2043,12 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       $('wf').querySelector(`.wf-oge[data-ad="${CSS.escape(ad)}"]`)?.focus({ preventScroll: true });
     },
     'ac-seri': () => { if (durum.secim.length === 1) seriAc([durum.secim[0]]); },
+    'ac-kok': () => { if (durum.secim.length === 1) { seriAc([durum.secim[0]]); kokAc(aktifPencere()); } },
+    'kok-test': async (el) => {
+      await kokAc(aktifPencere(), { test: el.dataset.test });
+      const hedef = document.querySelector('.gor-icerik');
+      if (hedef && hedef.getBoundingClientRect().top < document.querySelector('.ust').getBoundingClientRect().bottom) hedef.scrollIntoView({ block: 'start' });
+    },
     'ac-grup': () => { if (durum.secim.length) seriAc([...durum.secim]); },
     'ac-c': () => { const v = durum.pencereler.find((q) => q.tur === 'katsayi'); if (v) durum.aktif = v.id; else pencereEkle(yeniPencere('katsayi', {})); ciz(); },
     'grup-denklem': () => { durum.secim = [...aktifPencere().adlar]; secimiGuncelle(); denklemDiyalogu(null); },
@@ -2086,7 +2174,10 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       dy.hata = null;
       diyalogCiz();
     }
-    else if (d === 'kok') { p.kok[el.dataset.k] = el.dataset.k === 'derece' ? Number(el.value) : el.value; if (p.kok.test === 'kpss' && p.kok.reg === 'n') p.kok.reg = 'c'; p.kok.sonuc = null; ciz(); }
+    else if (d === 'kok') {
+      const k = el.dataset.k;
+      kokAc(p, { [k]: k === 'derece' || (k === 'gec' && el.value) ? Number(el.value) : el.value });
+    }
     else if (d === 'sayfa') {
       if ((durum.pencereler.length || durum.veri.sutunlar.some(c => c.turetilmis)) && !window.confirm('Sayfayı değiştirirsen açık pencereler ve ürettiğin seriler kapanır. Devam?')) { el.value = durum.veri.sayfa; return; }
       try { durum.veri = await yolla('/api/sayfa', { veri_id: durum.veri.veri_id, sayfa: el.value }); Object.assign(durum, { secim: [], pencereler: [], aktif: null }); ileti(`Sayfa: ${el.value}`); } catch (er) { ileti(er.message, true); }
@@ -2156,12 +2247,6 @@ const HIZLI_ORNEKLER = {"/api/ornek/tuketim":{"veri":{"ad":"Tüketim fonksiyonu"
       await waldCalistir(p, false); ciz();
       const el = $('wald-kisit'); if (el) el.focus();
       return;
-    }
-    if (t === 'kok') {
-      const k = p.kok;
-      try { k.sonuc = await yolla('/api/birimkok', { veri_id: durum.veri.veri_id, seri: p.adlar[0], test: k.test, derece: k.derece, regresyon: k.reg }); k.hata = null; }
-      catch (er) { k.sonuc = null; k.hata = er.message; }
-      ciz();
     }
   });
   if (TARAYICI) {   // İlk dosyada beklemeyi kısaltır: dosya aranırken ya da sürüklenirken hesap motoru arkada yüklenir.

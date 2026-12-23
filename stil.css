@@ -452,6 +452,10 @@ main.calisma { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0;
   .gor-grup { display: none; }
   .gor { flex: none; width: auto; min-height: var(--olcu-dokunma); white-space: nowrap; border: var(--cizgi) solid var(--renk-cizgi-2); border-radius: var(--yaricap-1); }
 }
+/* Yarım ekranda birim kök testlerinin hepsi yana kaydırmadan görünür. Veri tablosu açıkken liste tek satır kalır. */
+@media (min-width: 600px) and (max-width: 1119px) {
+  .denk-izgara:not(:has(.veri-tablosu)) .gorunumler.sarili ul { flex-wrap: wrap; overflow: visible; }
+}
 .gor-icerik { min-width: 0; display: flex; flex-direction: column; gap: var(--bosluk-3); }
 .gor-icerik .bos { padding: var(--bosluk-5) 0; }
 .gor-ayar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--bosluk-3); }
@@ -460,6 +464,9 @@ main.calisma { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0;
 .gor-alan select, .gor-alan input[type='text'] { height: 40px; font-size: var(--boyut-3); }
 .gor-alan > label { font-size: var(--boyut-1); }
 .gor-ayar .dugme { height: 40px; }
+.kok-sonuc { display: flex; flex-direction: column; gap: var(--bosluk-3); min-width: 0; }
+.kok-sonuc[aria-busy] { animation: kok-bekle .2s .15s both; }
+@keyframes kok-bekle { from { opacity: 1; } to { opacity: .45; } }
 .halka-kutu { min-width: 0; display: flex; flex-direction: column; gap: var(--bosluk-3); }
 .halka-kutu .sekil { width: min(216px, 100%); }
 .test.etkin { background: var(--renk-kagit-2); }

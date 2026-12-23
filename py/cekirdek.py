@@ -588,14 +588,15 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         if v.get("yapi") == "kesit":
             raise hesap.VeriHatasi("Birim kök testi için zaman serisi verisi aç.")
         et = wf_etiketler(v)
-        if g.get("test") == "pp":
+        if g.get("test") in ("pp", "dfgls", "ers", "np"):
             sira = np.flatnonzero(v["maske"]) if v["maske"] is not None else np.arange(len(et))
             if len(sira):
                 zaman_kontrol(v, et, slice(sira[0], sira[-1]+1))
         if v["maske"] is not None:
             et = [e for e, m in zip(et, v["maske"]) if m]
         sonuc = ekstra.birim_kok(analiz(v), g.get("seri"), g.get("test") or "adf",
-                                 tam_sayi(g, "derece", 0), g.get("regresyon") or "c", et)
+                                 tam_sayi(g, "derece", 0), g.get("regresyon") or "c", et,
+                                 None if g.get("gecikme") in (None, "", "oto") else tam_sayi(g, "gecikme", 0))
         simdi = __import__("datetime").datetime.now()
         sonuc["zaman"] = {"tarih": simdi.strftime("%m/%d/%y"), "saat": simdi.strftime("%H:%M")}
         return (200, sonuc)
