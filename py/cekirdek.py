@@ -165,7 +165,7 @@ def panel_kontrol(v, *metinler):
     """Kesitler arası sahte gecikme üretme. Panel penceresi ayrı ayrı hesaplar."""
     if v.get("panel") and any(re.search(r"@trend|\b(?:d|dlog)\s*\(|\w+\s*\(\s*[+-]?\s*\d+\s*\)", str(m), re.I)
                               for m in metinler):
-        raise hesap.VeriHatasi("Fark, trend ve gecikmeleri kesit bazında hesaplamak için Panel penceresini kullan.")
+        raise hesap.VeriHatasi("Fark, trend ve gecikmeleri kesit bazında hesaplamak için Panel kategorisini kullan.")
 
 
 def donem_kontrol(etiketler):
@@ -384,9 +384,10 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         sutun, mod = g.get("sutun"), g.get("mod")
         if mod not in ("tr", "en"):
             raise hesap.VeriHatasi("Biçim Türkçe (1.234,5) ya da İngilizce (1,234.5) olmalı.")
-        if sutun not in v["bilgi"].get("belirsiz", {}):
+        belirsiz = v["bilgi"].get("belirsiz", {})
+        if not belirsiz or sutun != "*" and sutun not in belirsiz:   # "*": belirsiz sütunların hepsi
             raise hesap.VeriHatasi("Bu sütunun ayırıcısı belirsiz değil.")
-        yeni = {**v.get("ayirici", {}), sutun: mod}
+        yeni = {**v.get("ayirici", {}), **dict.fromkeys(belirsiz if sutun == "*" else [sutun], mod)}
         df, bilgi = hesap.veri_oku(v["baytlar"], v["dosya_adi"], v["bilgi"]["sayfa"], yeni)
         # yeniden okuma özgün veriyi getirir: üretilen seriler ve filtreler sıfırlanır
         v.update({"df": df, "bilgi": bilgi, "turetilen": {}, "filtreler": [], "maske": None, "ayirici": yeni, "orneklem": None})
@@ -428,7 +429,7 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
     if yol == "/api/seri":
         v = veri_al(g)
         if v.get("panel") and g.get("islev") in ("trend", "gecikme", "fark", "logfark"):
-            raise hesap.VeriHatasi("Gecikme ve farklar için Panel penceresini kullan.")
+            raise hesap.VeriHatasi("Gecikme ve farklar için Panel kategorisini kullan.")
         s, meta = ekstra.donustur(analiz(v), g.get("islev"), g.get("kaynak"), g.get("ad"),
                                   tam_sayi(g, "n", 1), g.get("op"), g.get("esik"))
         v["df"][g["ad"].strip()] = s

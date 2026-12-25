@@ -25,13 +25,14 @@ class VeriHatasi(ValueError):
 _SAYI_DESENI = re.compile(r"^%?\s*[+\-−]?\d[\d.,\s]*%?$")
 
 
-def _sayiya_cevir(seri: pd.Series, mod: str | None = None):
+def _sayiya_cevir(seri: pd.Series, mod: str | None = None, virgul_ondalik: bool = False):
     """
     Metin olarak duran sayıları ("1.234,5", "12,5", "1,234.5", "%3") sayıya çevirir.
     Tüm dolu hücreler çevrilebiliyorsa (Seri, ornek_cift, belirsiz) döner, değilse None.
     `mod` "tr" ya da "en" verilirse ayırıcı biçimi zorlanır. Verilmezse sütun düzeyinde kanıtla kararlaştırılır;
     kesin kanıt yoksa ("1,234" ya da "1.234" gibi) varsayılan seçilir ve `belirsiz` bilgisi döner
     ({"ornek", "tr", "en", "varsayilan"}), kullanıcı sonradan düzeltebilsin diye.
+    `virgul_ondalik`: sütunları noktalı virgülle ayrılmış CSV, varsayılan Türkçe biçimdir.
     """
     dolu = seri.dropna()
     if dolu.empty or not dolu.map(lambda s: bool(_SAYI_DESENI.match(str(s).strip()))).all():
@@ -66,7 +67,7 @@ def _sayiya_cevir(seri: pd.Series, mod: str | None = None):
                 kesin.add("en")                 # "1.5", "0.123": İngilizce ondalık
     if len(kesin) > 1:
         return None  # Çelişen biçimleri tek bir kuralla dönüştürmek değerleri değiştirir.
-    varsayilan = next(iter(kesin), "tr" if tr_oy >= en_oy else "en")
+    varsayilan = next(iter(kesin), "tr" if virgul_ondalik or tr_oy >= en_oy else "en")
     secilen = mod if mod in ("tr", "en") else varsayilan
 
     def donustur(s, m):
@@ -108,6 +109,25 @@ def _tarih_etiketi(seri: pd.Series) -> pd.Series:
     return d.dt.strftime("%Y-%m-%d" if gun_yok else "%Y-%m-%d %H:%M")
 
 
+def _seri_adlari(basliklar: list[str]) -> list[str]:
+    """Başlıkları denklemde kullanılabilen seri adlarına çevirir. EViews'in içe aktarması gibi boşluk ve
+    işaretler alt çizgi olur: "Dış Ticaret" → Dış_Ticaret, "GSYH (mn $)" → GSYH_mn. Geçerli adlara dokunmaz."""
+    import ifade  # ifade de hesap'ı kullanır, bu yüzden burada
+    ayrik = {"c", "resid", "and", "or", "if", *ifade.ISLEVLER}
+    adlar: list[str] = []
+    for i, h in enumerate(basliklar):
+        ad = h
+        if not ifade._AD.fullmatch(ad):
+            ad = re.sub(r"[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]+", "_", ad).strip("_") or f"Sutun{i + 1}"
+            ad = ("S" + ad if ad[0].isdigit() else ad)[:24].rstrip("_")
+        aday, n = ad, 0
+        while aday.lower() in ayrik or aday in adlar or (aday != h and aday in basliklar):
+            n += 1
+            aday = f"{ad[:24 - len(str(n)) - 1]}_{n}"
+        adlar.append(aday)
+    return adlar
+
+
 def _wf1_oku(baytlar: bytes, sayfa: str | None) -> tuple[pd.DataFrame, dict]:
     import wf1
     try:
@@ -137,6 +157,7 @@ def veri_oku(baytlar: bytes, dosya_adi: str = "", sayfa: str | None = None,
     if ad.endswith(".wf1"):
         return _wf1_oku(baytlar, sayfa)
     sayfalar: list[str] = []
+    virgul_ondalik = False
     try:
         if ad.endswith(".csv"):
             metin = None
@@ -151,12 +172,18 @@ def veri_oku(baytlar: bytes, dosya_adi: str = "", sayfa: str | None = None,
             # Tek sütunlu dosyada pandas başlıktaki bir harfi ayırıcı sanıyor (gelir → geli).
             ilk = [satir for satir in metin.splitlines() if satir.strip()][:2]
             tek_sutun = not any(all(a in satir for satir in ilk) for a in ",;\t|: ")
+            virgul_ondalik = all(";" in satir for satir in ilk)   # Excel, virgül ondalıkken sütunları ; ile ayırır
             df = pd.read_csv(io.StringIO(metin), sep="\x1f" if tek_sutun else None, engine="python", dtype=str, header=None)
         else:
             kitap = pd.ExcelFile(io.BytesIO(baytlar))
             sayfalar = [str(s) for s in kitap.sheet_names]
-            secilen = sayfa if sayfa in sayfalar else sayfalar[0]
-            df = kitap.parse(secilen, header=None)
+            # İlk açılışta boş sayfalar atlanır, verinin durduğu ilk sayfa gelir.
+            for secilen in [sayfa] if sayfa in sayfalar else sayfalar:
+                df = kitap.parse(secilen, header=None)
+                if len(df.dropna(how="all")) > 1:
+                    break
+            else:
+                secilen = sayfa if sayfa in sayfalar else sayfalar[0]
             sayfa = secilen
     except VeriHatasi:
         raise
@@ -164,11 +191,13 @@ def veri_oku(baytlar: bytes, dosya_adi: str = "", sayfa: str | None = None,
         raise VeriHatasi("Dosya bir Excel çalışma kitabı ya da CSV gibi açılamadı. .xlsx veya .csv dosyası yükle.")
     df = df.dropna(how="all").dropna(axis=1, how="all")
     if df.shape[0] < 2 or df.shape[1] == 0:
-        raise VeriHatasi("İlk sayfa boş ya da yalnız başlık satırı var. Veri ilk satırda sütun adlarıyla başlamalı, altında gözlemler olmalı.")
+        yer = f"“{sayfa}” sayfası" if sayfalar else "Dosya"
+        raise VeriHatasi(f"{yer} boş ya da yalnız başlık satırı var. Veri ilk satırda sütun adlarıyla başlamalı, altında gözlemler olmalı.")
     # ilk satır başlıktır; yinelenen adları pandas gizlice yeniden adlandırmasın diye elle ayrılır
     basliklar = [f"Sutun{i + 1}" if pd.isna(h) else str(h).strip() for i, h in enumerate(df.iloc[0])]
     if len(set(basliklar)) != len(basliklar):
         raise VeriHatasi("Aynı adı taşıyan sütunlar var. Her sütuna ayrı bir ad ver.")
+    basliklar = _seri_adlari(basliklar)
     df = df.iloc[1:].reset_index(drop=True)
     df.columns = basliklar
     df = df.infer_objects()
@@ -180,7 +209,7 @@ def veri_oku(baytlar: bytes, dosya_adi: str = "", sayfa: str | None = None,
         if pd.api.types.is_datetime64_any_dtype(df[c]):
             df[c] = _tarih_etiketi(df[c])
         elif df[c].dtype == object:
-            r = _sayiya_cevir(df[c], ayirici.get(c))
+            r = _sayiya_cevir(df[c], ayirici.get(c), virgul_ondalik)
             if r is not None:
                 df[c], ornek, belirsiz = r
                 cevrilen[c] = list(ornek)

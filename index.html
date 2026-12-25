@@ -7,27 +7,24 @@
   <title>Ekonometri</title>
   <meta name="description" content="Excel veya CSV verileriyle tarayıcıda regresyon, tanı testleri, zaman serisi ve panel veri analizleri.">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="yazi-tipleri.css?v=ba85081c81bb">
-  <link rel="stylesheet" href="degiskenler.css?v=ba85081c81bb">
-  <link rel="stylesheet" href="stil.css?v=ba85081c81bb">
+  <link rel="stylesheet" href="yazi-tipleri.css?v=854e2dbb9187">
+  <link rel="stylesheet" href="degiskenler.css?v=854e2dbb9187">
+  <link rel="stylesheet" href="stil.css?v=854e2dbb9187">
 </head>
 <body class="baslangic">
   <header class="ust">
     <a class="marka" href="./" data-e="ana-sayfa" title="Ana sayfa: veri seçimine dön"><svg aria-hidden="true" viewBox="0 0 36 32" fill="currentColor"><path d="M8 2h27l-5 7H3zM5 12.5h25l-5 7H0zM4 23h20l-5 7H0z"/></svg>Ekonometri</a>
-    <form class="komut" data-f="komut" autocomplete="off" role="search">
-      <label class="gizli" for="komut">Komut</label>
-      <span class="istem" aria-hidden="true">›</span>
-      <input id="komut" type="text" spellcheck="false" placeholder="Komut: ls wage c educ exper · series lw = log(wage) · smpl if wage>0">
-    </form>
+    <nav aria-label="Kategoriler"><ul class="kategoriler" id="kategoriler"></ul></nav>
     <span class="dosya" id="dosya-adi"></span>
-    <a class="baglanti kilavuz" href="kilavuz.html?v=ba85081c81bb" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg>Kılavuz</a>
+    <button type="button" class="dugme ince veri-ac" data-e="dy-veri">Veri aç</button>
+    <a class="baglanti kilavuz" href="kilavuz.html?v=854e2dbb9187" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg>Kılavuz</a>
   </header>
-  <p class="komut-ileti mono" id="komut-ileti" role="status" aria-live="polite"></p>
-  <p class="komut-ileti mono isci-durum" id="isci-durum" role="status" aria-live="polite" hidden></p>
+  <p class="eski-sunucu" id="eski-sunucu" role="status" hidden>Eski sunucu açık. Yeni işlemler için Ekonometri-Demo klasöründeki Ekonometri Aç.command dosyasını başlat.</p>
   <main class="calisma" id="icerik" tabindex="-1">
-    <aside class="wf" id="wf" aria-label="Workfile"></aside>
-    <section class="pencere" id="pencere" aria-label="Açık pencere"><p class="mono">Yükleniyor…</p></section>
+    <aside class="ayar" id="ayar" aria-label="Test ve seriler"></aside>
+    <section class="pencere" id="pencere" aria-label="Sonuç"><p class="mono">Yükleniyor…</p></section>
   </main>
+  <button type="button" class="sonuca" id="sonuca" data-e="sonuca" hidden>Sonucu gör</button>
   <div id="diyalog-kok"></div>
   <footer class="imza"><span class="gizli">created by Ulaş Cem Budak</span>
     <svg class="hand" viewBox="0 0 562 120" aria-hidden="true" focusable="false">
@@ -46,6 +43,6 @@
       </g>
     </svg>
     <span class="imza-alt">startup builder and developer</span></footer>
-  <script src="app.js?v=ba85081c81bb"></script>
+  <script src="app.js?v=854e2dbb9187"></script>
 </body>
 </html>

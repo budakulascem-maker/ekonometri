@@ -173,7 +173,7 @@ def binary(df: pd.DataFrame, y: str, x: list, sabit: bool = True, sabit_sira: in
     yv = d[y].to_numpy(float)
     if not np.isin(yv, (0.0, 1.0)).all():
         raise VeriHatasi(f"{y} 0/1 değil. İkili seçimde bağımlı değişken yalnız 0 ve 1 olabilir "
-                         f"(örnek: Genr ile calisiyor = hours>0).")
+                         f"(örnek: Veri → Generate Series → Kukla · koşul ile hours > 0).")
     if yv.min() == yv.max():
         raise VeriHatasi(f"{y} bütün gözlemlerde {int(yv[0])}. İkili seçim için hem 0 hem 1 gerekir.")
     adlar = (["C"] if sabit else []) + list(x)
@@ -292,7 +292,7 @@ def garch(df: pd.DataFrame, y: str, x: list, sabit: bool = True, sabit_sira: int
         ilk, son = np.argmax(tam), len(tam) - 1 - np.argmax(tam[::-1])
         if not tam[ilk:son + 1].all():
             raise VeriHatasi("Örneklemin ortasında eksik gözlem var; ARCH/GARCH kesintisiz bir zaman serisi ister. "
-                             "Örneklemi (smpl) eksiksiz bir aralığa daralt.")
+                             "Örneklemi (Veri → Sample) eksiksiz bir aralığa daralt.")
     d = sayisal[tam]
     T = int(len(d))
     adlar = (["C"] if sabit else []) + list(x)
