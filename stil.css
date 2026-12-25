@@ -875,6 +875,17 @@ main.calisma { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0;
 .ayar { display: flex; flex-direction: column; gap: 20px; padding: 18px 16px 24px; background: #f7f9fc; }
 .pencere { position: relative; padding: 26px var(--yan) 56px; container: sonuc / inline-size; scroll-margin-top: 0; }
 main.calisma.uzerinde { outline: 2px dashed var(--mavi); outline-offset: -8px; }
+/* Filigran: sonuçların arkasında, sayfa kayarken yerinde durur. Açılış filminde ve çıktıda yoktur. */
+.filigran { position: fixed; inset: 0; z-index: -1; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; user-select: none; -webkit-user-select: none; text-align: center; text-transform: uppercase;
+  font: 600 min(clamp(64px, 13vw, 240px), 20vw, 30vh)/.9 var(--yazi-dar); letter-spacing: .04em; color: rgb(23 38 55 / 4%); }
+.filigran-alt { margin-top: .35em; font: 500 min(clamp(16px, 2.6vw, 46px), 4.8vw)/1 var(--yazi-mono); letter-spacing: .08em; text-transform: none; }
+.baslangic .filigran { display: none; }
+@media screen {
+  .ev-kart, .halka-kutu { background: none; }
+  /* Veri tablosu yana kaymıyorsa ilk sütunu saydamdır. Kayıyorsa ve ekran darsa tablo filigranı örter, harf yarım kalmaz. */
+  .veri-tablosu :where(.ev-kart:not(.genis-tablo)) .ev-tablo td:first-child { background: rgb(22 88 188 / 6%); }
+  @container sonuc (max-width: 860px) { .veri-tablosu .genis-tablo { background: var(--renk-kagit); } }
+}
 
 /* ---------- sol pencere: testler */
 .bolum-bas { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
@@ -1027,7 +1038,8 @@ main.calisma.uzerinde { outline: 2px dashed var(--mavi); outline-offset: -8px; }
 @media (min-width: 900px) {
   main.calisma { grid-template-columns: 340px minmax(0, 1fr); min-height: calc(100dvh - 57px); }
   .ayar { position: sticky; top: 57px; align-self: start; height: calc(100dvh - 57px); overflow-y: auto; border-right: 1px solid var(--renk-cizgi); }
-  .pencere { --yan: 32px; }
+  .pencere { --yan: 32px; grid-area: 1 / 2; }
+  .filigran { position: sticky; inset: 57px auto auto; grid-area: 1 / 2; align-self: start; height: calc(100dvh - 57px); }
 }
 @media (min-width: 1700px) { main.calisma { grid-template-columns: 372px minmax(0, 1fr); } }
 @media (max-width: 1240px) { .dosya { display: none; } .ust > .veri-ac { margin-left: auto; } }
@@ -1038,7 +1050,7 @@ main.calisma.uzerinde { outline: 2px dashed var(--mavi); outline-offset: -8px; }
 }
 @media (min-width: 900px) and (max-width: 1120px) {
   main.calisma { min-height: calc(100dvh - 99px); }
-  .ayar { top: 99px; height: calc(100dvh - 99px); }
+  .ayar, .filigran { top: 99px; height: calc(100dvh - 99px); }
 }
 /* ---------- veri açma penceresi: önce kendi dosyan, altında örnekler */
 body.diyalog-acik { overflow: hidden; }
@@ -1119,7 +1131,7 @@ body.diyalog-acik { overflow: hidden; }
 }
 @media screen { .genis-tablo > .yatay-ipucu { display: block; } }
 @media print {
-  .ust, .ayar, .sonuca, .arac, .gorunumler, .halka-kutu, .imza, .eski-sunucu, .bekle { display: none !important; }
+  .ust, .ayar, .sonuca, .arac, .gorunumler, .halka-kutu, .imza, .filigran, .eski-sunucu, .bekle { display: none !important; }
   main.calisma, .model-izgara { display: block; }
   .pencere { padding: 0 3px 0 0; container: none; }
   .kartlar { columns: 1; }
