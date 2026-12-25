@@ -11,10 +11,10 @@ import math
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 import hesap
 from hesap import VeriHatasi
+from tembel import stats
 
 KOV_AD = {"ols": "Sıradan standart hatalar", "white": "White (HC1) standart hatalar", "nw": "HAC (Newey-West) standart hatalar"}
 
@@ -248,18 +248,18 @@ def _garch_varyans(e: np.ndarray, omega: float, alfa: np.ndarray, beta: np.ndarr
     s2_kosulsuz = e2.mean()
     agirlik = lam ** np.arange(T)                 # e²_1 ağırlığı λ^0, e²_T ağırlığı λ^(T-1)
     bc = lam ** T * s2_kosulsuz + (1 - lam) * float(agirlik @ e2)
-    q, p = len(alfa), len(beta)
-    m = max(q, p, 1)
-    e2_g = np.concatenate([np.full(m, bc), e2])
-    s2 = np.concatenate([np.full(m, bc), np.zeros(T)])
-    for t in range(m, m + T):
-        v = omega
-        for i in range(q):
-            v += alfa[i] * e2_g[t - 1 - i]
-        for j in range(p):
-            v += beta[j] * s2[t - 1 - j]
-        s2[t] = v
-    return s2[m:]
+    arch = np.full(T, float(omega))
+    for i, a in enumerate(alfa):
+        arch += a * np.concatenate([np.full(min(i + 1, T), bc), e2[:max(T - 1 - i, 0)]])
+    if not len(beta):
+        return arch
+    onceki, b, s2 = [float(bc)] * len(beta), [float(x) for x in beta], []
+    for v in arch.tolist():      # düz listeyle döngü, dizi indekslemekten birkaç kat hızlı
+        for bj, s in zip(b, onceki):
+            v += bj * s
+        s2.append(v)
+        onceki = [v, *onceki[:-1]]
+    return np.array(s2)
 
 
 def _garch_ll_t(theta: np.ndarray, yv: np.ndarray, X: np.ndarray, q: int, p: int) -> np.ndarray:
@@ -272,13 +272,70 @@ def _garch_ll_t(theta: np.ndarray, yv: np.ndarray, X: np.ndarray, q: int, p: int
     return -0.5 * (np.log(2 * np.pi) + np.log(s2) + e ** 2 / s2)
 
 
+def _garch_skor(theta, yv, X, q, p):
+    """Gözlem başına sayısal gradyan (merkezî fark)."""
+    G = np.zeros((len(yv), len(theta)))
+    for i in range(len(theta)):
+        h = 1e-5 * max(abs(theta[i]), 1e-4)
+        a, b = theta.copy(), theta.copy()
+        a[i] += h
+        b[i] -= h
+        G[:, i] = (_garch_ll_t(a, yv, X, q, p) - _garch_ll_t(b, yv, X, q, p)) / (2 * h)
+    return G
+
+
+def _garch_enbuyuk(theta, yv, X, q, p, azami=500):
+    """
+    BHHH yönü, Marquardt adımı (EViews'in ARCH seçeneği), sonda Newton. Olabilirlik her adımda artar.
+    BFGS kısa seride yuvarlama hatasına göre her çalışmada başka bir noktaya gidiyordu; bu yol hep aynı noktada durur.
+    """
+    ll, mu, K = float(_garch_ll_t(theta, yv, X, q, p).sum()), 1e-3, len(theta)
+    for n in range(1, azami + 1):
+        G = _garch_skor(theta, yv, X, q, p)
+        g, H = G.sum(axis=0), G.T @ G
+        D = np.sqrt(np.maximum(np.diag(H), 1e-300))
+        R = H / np.outer(D, D)
+        for _ in range(40):
+            adim = np.linalg.solve(R + mu * np.eye(K), g / D) / D
+            yeni = float(_garch_ll_t(theta + adim, yv, X, q, p).sum())
+            if np.isfinite(yeni) and yeni > ll:
+                break
+            mu = max(mu * 10, 1e-8)
+        else:
+            break
+        oran, artis = np.max(np.abs(adim) / np.maximum(np.abs(theta), 1e-6)), yeni - ll
+        theta, ll, mu = theta + adim, yeni, max(mu / 10, 1e-12)
+        if oran < 1e-6 and artis < 1e-8:
+            break
+    # İkinci türevle son basamaklar. Tepe tanımsızsa (eksi tanımlı değilse) bulunan nokta tek bir çözüm değildir.
+    for _ in range(12):
+        g, H = _garch_skor(theta, yv, X, q, p).sum(axis=0), np.zeros((K, K))
+        for i in range(K):
+            h = 1e-4 * max(abs(theta[i]), 1e-3)
+            a, b = theta.copy(), theta.copy()
+            a[i] += h
+            b[i] -= h
+            H[:, i] = (_garch_skor(a, yv, X, q, p).sum(axis=0) - _garch_skor(b, yv, X, q, p).sum(axis=0)) / (2 * h)
+        H = -(H + H.T) / 2
+        D = np.sqrt(np.abs(np.diag(H)))
+        if not np.all(np.isfinite(H)) or not np.all(np.diag(H) > 0) or np.linalg.eigvalsh(H / np.outer(D, D)).min() < 1e-9:
+            return theta, ll, n, False
+        adim = np.linalg.solve(H / np.outer(D, D), g / D) / D
+        yeni = float(_garch_ll_t(theta + adim, yv, X, q, p).sum())
+        if not np.isfinite(yeni) or yeni < ll - 1e-9 * max(abs(ll), 1):
+            return theta, ll, n, False
+        theta, ll = theta + adim, yeni
+        if np.max(np.abs(adim) / np.maximum(np.abs(theta), 1e-6)) < 1e-8:
+            break
+    return theta, ll, n, True
+
+
 def garch(df: pd.DataFrame, y: str, x: list, sabit: bool = True, sabit_sira: int = 0, arch_q: int = 1,
           garch_p: int = 1, veri_turu: str = "zaman", etiketler=None) -> dict:
     """
     Normal dağılımlı GARCH(p,q), ML. Kovaryans: gradyanların dış çarpımı (OPG / BHHH), sayısal gradyanla.
-    EViews BFGS/Marquardt kullanır; en çoklayıcı ve sayısal türev farkı yüzünden son basamaklarda fark olabilir.
+    Sayısal türev farkı yüzünden EViews'le son basamaklarda fark olabilir.
     """
-    from scipy import optimize
     if veri_turu == "kesit":
         raise VeriHatasi("ARCH/GARCH zaman serisi içindir: gözlem sırası anlamlı olmalı (dönem sütunu olan veri aç).")
     if not (0 <= garch_p <= 3 and 1 <= arch_q <= 5):
@@ -299,8 +356,8 @@ def garch(df: pd.DataFrame, y: str, x: list, sabit: bool = True, sabit_sira: int
     X = _sutunlu(d, x, sabit)
     k = X.shape[1]
     K = k + 1 + arch_q + garch_p
-    if T < max(50, 5 * K):
-        raise VeriHatasi(f"Gözlem sayısı ({T}) ARCH/GARCH için az. En az {max(50, 5 * K)} gözlem gerekir.")
+    if T < max(15, 2 * K + 1):
+        raise VeriHatasi(f"Gözlem sayısı ({T}) ARCH/GARCH için az. En az {max(15, 2 * K + 1)} gözlem gerekir.")
     if k and hesap._sira(X) < k:
         raise VeriHatasi("Açıklayıcı değişkenler birbirinin doğrusal birleşimi (tam çoklu doğrusallık). Birini çıkar.")
     yv = d[y].to_numpy(float)
@@ -310,35 +367,19 @@ def garch(df: pd.DataFrame, y: str, x: list, sabit: bool = True, sabit_sira: int
     a0 = np.full(arch_q, 0.1 / arch_q)
     g0 = np.full(garch_p, 0.8 / garch_p) if garch_p else np.empty(0)
     theta0 = np.concatenate([b0, [s2_0 * (1 - a0.sum() - g0.sum())], a0, g0])
-    olcek = np.maximum(np.abs(theta0), 1e-8)
-
-    def amac(z):
-        ll = _garch_ll_t(z * olcek, yv, X, arch_q, garch_p)
-        return -float(ll.sum())
-
+    if s2_0 <= 1e-24 * max(float(np.mean(yv ** 2)), 1e-300):
+        raise VeriHatasi("Artıkların varyansı sıfır, ARCH/GARCH kurulamaz.")
     with np.errstate(all="ignore"):
-        r = optimize.minimize(amac, theta0 / olcek, method="BFGS", options={"maxiter": 2000, "gtol": 1e-6})
-        r2_ = optimize.minimize(amac, r.x, method="Nelder-Mead", options={"maxiter": 4000, "xatol": 1e-9, "fatol": 1e-10})
-        if r2_.fun < r.fun - 1e-9:
-            r = optimize.minimize(amac, r2_.x, method="BFGS", options={"maxiter": 2000, "gtol": 1e-7})
-    theta = r.x * olcek
-    ll_t = _garch_ll_t(theta, yv, X, arch_q, garch_p)
-    ll = float(ll_t.sum())
+        theta, ll, yinelem, yakinsadi = _garch_enbuyuk(theta0, yv, X, arch_q, garch_p)
+        G = _garch_skor(theta, yv, X, arch_q, garch_p)
     if not np.isfinite(ll) or ll < -1e9:
         raise VeriHatasi("GARCH tahmini yakınsamadı (koşullu varyans pozitif kalmadı). Daha basit bir model dene: arch(1,0).")
-    # gözlem başına sayısal gradyan -> OPG kovaryans
-    G = np.zeros((T, K))
-    for i in range(K):
-        h = 1e-5 * max(abs(theta[i]), 1e-4)
-        a, b_ = theta.copy(), theta.copy()
-        a[i] += h
-        b_[i] -= h
-        G[:, i] = (_garch_ll_t(a, yv, X, arch_q, garch_p) - _garch_ll_t(b_, yv, X, arch_q, garch_p)) / (2 * h)
-    try:
-        V = np.linalg.inv(G.T @ G)
-    except np.linalg.LinAlgError:
-        raise VeriHatasi("Katsayı kovaryansı hesaplanamadı (model tanımlanamıyor). Daha basit bir model dene.")
-    se = np.sqrt(np.clip(np.diag(V), 0, None))
+    # Kısa ya da oynaklığı olmayan seride katsayılar ayırt edilemez. Yuvarlama hatasından standart hata üretme, EViews gibi NA yaz.
+    GG = G.T @ G
+    olcek = np.sqrt(np.diag(GG))
+    tekil = not np.all(olcek > 0) or np.linalg.cond(GG / np.outer(olcek, olcek)) > 1e14
+    V = np.full((K, K), np.nan) if tekil else np.linalg.inv(GG)
+    se = np.sqrt(np.diag(V))
     zst = theta / se
     pdeg = 2 * stats.norm.sf(np.abs(zst))
     kritik = stats.norm.ppf(0.975)
@@ -372,7 +413,7 @@ def garch(df: pd.DataFrame, y: str, x: list, sabit: bool = True, sabit_sira: int
         "kovaryans": "ols", "kovaryans_ad": "Gradyanların dış çarpımı (OPG)", "veri_turu": veri_turu, "nw_bant": None,
         "orneklem": [et[0], et[-1]], "gozlem": T, "cikarilan": int((~tam).sum()),
         "katsayilar": ortalama, "varyans_katsayilar": varyans, "istatistik_ad": "z-Statistic",
-        "yinelem": int(getattr(r, "nit", 0) or 0),
+        "yinelem": yinelem, "yakinsadi": yakinsadi, "tekil": tekil,
         "ozet": {"r2": r2, "r2_duz": r2_duz, "ser": math.sqrt(ssr / (T - k)) if T > k else None, "ssr": ssr,
                  "ort_y": ort_y, "sd_y": float(yv.std(ddof=1)), "ll": ll, "aic": -2 * ll / T + 2 * K / T,
                  "sc": -2 * ll / T + K * math.log(T) / T, "hq": -2 * ll / T + 2 * K * math.log(math.log(T)) / T,

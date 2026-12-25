@@ -285,6 +285,10 @@ def calistir(v, g):
         import etki
         islevler[tur] = etki.calistir
         ek = (g,)
+    elif tur in ("roots", "blok", "dislama", "varlm", "port", "varnorm", "varwhite"):
+        import var_tani
+        islevler[tur] = var_tani.ISLEVLER[tur]
+        ek = (g,)
     if not isinstance(tur, str) or tur not in islevler:
         raise VeriHatasi("Grup işlemi tanınmadı.")
     alt = 0 if tur in ("eg", "johansen", "vecm") else 1

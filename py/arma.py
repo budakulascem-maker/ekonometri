@@ -4,14 +4,12 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from scipy import stats
-from statsmodels.tsa.statespace.sarimax import SARIMAX
-from statsmodels.tools.sm_exceptions import ConvergenceWarning
 
 import hesap
 import ifade
 import yontemler
 from hesap import VeriHatasi
+from tembel import stats
 
 
 def ayir(metin):
@@ -50,8 +48,8 @@ def tahmin(v, g):
     metin, ar, ma = ayir(g.get("spec"))
     if not (ar or ma):
         raise VeriHatasi("En az bir AR veya MA terimi yaz.")
-    if ck.veri_turu_bul(v) != "zaman":
-        raise VeriHatasi("ARMA için dönem sütunu olan zaman serisi gerekir.")
+    if v.get("panel") or v.get("yapi") == "kesit":   # dönem sütunu olmayan dosyada gözlemler dosyadaki sırayla alınır
+        raise VeriHatasi("ARMA zaman serisi içindir. Kesit ya da panel verisinde hesaplanmaz.")
     if (g.get("kovaryans") or "ols") != "ols":
         raise VeriHatasi("ARMA için Ordinary seç. Kovaryans OPG ile hesaplanır.")
     spec, dm, duz = ck.denklem_hazirla(v, {**g, "spec": metin}, arma=True)
@@ -90,6 +88,8 @@ def tahmin(v, g):
     yy = (y - my) / sy
     if m and np.linalg.norm(yy - Z @ np.linalg.lstsq(Z, yy, rcond=None)[0]) < 1e-10:
         raise VeriHatasi("Kusursuz uyum nedeniyle hata modeli tahmin edilemiyor.")
+    from statsmodels.tools.sm_exceptions import ConvergenceWarning
+    from statsmodels.tsa.statespace.sarimax import SARIMAX
     try:
         model = SARIMAX(yy, exog=Z, order=(sorted(ar) or 0, 0, sorted(ma) or 0))
         with warnings.catch_warnings():

@@ -13,7 +13,8 @@ import re
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+
+from tembel import stats
 
 
 class VeriHatasi(ValueError):
@@ -540,10 +541,11 @@ def tahmin(df: pd.DataFrame, y: str, x: list[str], kovaryans: str = "ols",
            chow_nokta: int | None = None, sabit: bool = True,
            bg_gecikme: int = 2, arch_gecikme: int = 1, reset_terim: int = 1,
            donusum: dict | None = None, veri_turu: str = "zaman", etiket: str | None = None,
-           sabit_sira: int = 0) -> dict:
+           sabit_sira: int = 0, sirali: bool = False) -> dict:
+    """sirali: dönem sütunu olmayan dosyada sıraya dayanan testler de istenir. EViews gibi dosyadaki sıra kullanılır."""
     if veri_turu not in ("zaman", "kesit"):
         raise VeriHatasi("Veri türü zaman serisi ya da kesit olmalı.")
-    if veri_turu == "kesit" and kovaryans == "nw":
+    if veri_turu == "kesit" and kovaryans == "nw" and not sirali:
         raise VeriHatasi("Newey-West zaman serisi içindir. Kesit veride White standart hatalarını seç.")
     for ad, v, lo, hi in (("Breusch-Godfrey gecikmesi", bg_gecikme, 1, 12),
                           ("ARCH gecikmesi", arch_gecikme, 1, 12),
@@ -632,6 +634,9 @@ def tahmin(df: pd.DataFrame, y: str, x: list[str], kovaryans: str = "ols",
         "seri": {"etiket": m["etiketler"], "gercek": yv.tolist(), "uydurulan": yhat.tolist(), "artik": e.tolist()},
         "sabit": sabit,
     }
+    if sirali and veri_turu == "kesit":   # Model sağlığına ve yoruma girmez, yalnız istenen tabloda görünür
+        sonuc["sira_testleri"] = [z for z in artik_testleri(yv, X, e, ssr, b, yhat, chow_nokta, m["etiketler"], bg_gecikme, arch_gecikme,
+                                                            reset_terim, adlar=adlar) if z["kod"] in ("bg", "arch", "chow")]
     cow = next((z for z in testler if z["kod"] == "chow"), None)
     sonuc["chow_not"] = cow["ek"].get("not") if cow else None
     sonuc["etiket_not"] = m["etiket_not"]

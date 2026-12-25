@@ -54,11 +54,16 @@ def _standart_hata(ust, n, p, r):
     return np.sqrt(varyans)
 
 
-def _kok_modulu(katsayi):
+def kokler(katsayi):
+    """Eşlik matrisinin özdeğerleri: AR polinomunun ters kökleri."""
     p, m, _ = katsayi.shape
     eslik = np.eye(p*m, k=-m)
     eslik[:m] = np.hstack(katsayi)
-    return float(np.max(np.abs(np.linalg.eigvals(eslik))))
+    return np.linalg.eigvals(eslik)
+
+
+def _kok_modulu(katsayi):
+    return float(np.max(np.abs(kokler(katsayi))))
 
 
 def calistir(a, adlar, p, tarih, aralik, g):

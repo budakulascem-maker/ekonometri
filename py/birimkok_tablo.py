@@ -12,7 +12,8 @@ Guide II'deki 12 p değerinden (18 ve 221 gözlem) en çok 0,0003 ayrılır.
 from __future__ import annotations
 
 import numpy as np
-from scipy.stats import norm
+
+from tembel import stats
 
 KRITIK = {
     "n": {
@@ -267,4 +268,4 @@ def olasilik(t: float, regresyon: str, n: int) -> float:
         z = _Z[i] + (t-q[i])/(q[i+1]-q[i])*(_Z[1]-_Z[0])
     else:
         z = np.interp(t, q, _Z)
-    return float(norm.cdf(z))
+    return float(stats.norm.cdf(z))

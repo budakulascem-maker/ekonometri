@@ -13,11 +13,11 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 import birimkok_tablo as tablo
 import hesap
 from hesap import VeriHatasi
+from tembel import stats
 
 # ---------------------------------------------------------------- seri dönüştürme
 
@@ -240,6 +240,8 @@ def wald(df: pd.DataFrame, y: str, x: list[str], kovaryans: str, kisit_metni: st
 def wald_bv(b: np.ndarray, V: np.ndarray, df_res: int, kisit_metni: str, kovaryans: str) -> dict:
     """Wald testi hazır katsayı ve kovaryanstan (OLS, TSLS, …). C(i) numaraları b'nin sırasıdır."""
     k = len(b)
+    if not np.isfinite(V).all():
+        raise VeriHatasi("Katsayı kovaryansı tekil, kısıt sınanamaz. Daha basit bir model dene.")
     kisitlar = kisit_ayristir(kisit_metni, k)
     R = np.array([d.a for _, d in kisitlar])
     r = np.array([-d.c for _, d in kisitlar])
@@ -305,7 +307,7 @@ def tanimlayici(x) -> dict:
     jb = float(n / 6 * (S ** 2 + (K - 3) ** 2 / 4)) if S is not None else None
     return {"ortalama": m, "ortanca": float(np.median(x)), "en_buyuk": float(x.max()), "en_kucuk": float(x.min()),
             "std": float(x.std(ddof=1)) if n > 1 else None, "carpiklik": S, "basiklik": K, "jb": jb,
-            "jb_p": float(stats.chi2.sf(jb, 2)) if jb is not None else None, "toplam": float(x.sum()),
+            "jb_p": math.exp(-jb / 2) if jb is not None else None, "toplam": float(x.sum()),
             "kare_sapma": float(((x - m) ** 2).sum()), "gozlem": n}
 
 
@@ -700,6 +702,32 @@ def korelogram(artik, en_cok: int = 36, duzeltme: int = 0) -> dict:
     p = stats.chi2.sf(q, ks - duzeltme)
     return {"gecikme": ks.tolist(), "ac": ac.tolist(), "pac": pac.tolist(), "q": q.tolist(), "p": p.tolist(),
             "sinir": float(1.96 / math.sqrt(T))}
+
+
+def seri_korelogram(df: pd.DataFrame, kolon: str, etiketler: list, maske=None, derece: int = 0, gecikme: int = 36) -> dict:
+    """Bir serinin düzeyinin, birinci ya da ikinci farkının korelogramı. Guide I, s. 462."""
+    if derece not in (0, 1, 2):
+        raise VeriHatasi("Fark derecesi 0, 1 ya da 2 olmalı.")
+    if not 1 <= gecikme <= 100:
+        raise VeriHatasi("Gecikme 1 ile 100 arasında olmalı.")
+    _seri(df, kolon)   # sayısal olmayan sütunu burada reddet
+    x = pd.to_numeric(df[kolon], errors="coerce").to_numpy(float)
+    x[~np.isfinite(x)] = np.nan
+    for _ in range(derece):   # örneklemin ilk farkı, varsa örneklemden önceki gözlemi kullanır
+        x = np.concatenate([[np.nan], np.diff(x)])
+    secili = np.ones(len(x), dtype=bool) if maske is None else np.asarray(maske, dtype=bool)
+    sira = np.flatnonzero(secili & np.isfinite(x))
+    if len(sira) < 4:
+        raise VeriHatasi(f"Korelogram için en az 4 gözlem gerekir. {kolon} serisinde {len(sira)} gözlem var.")
+    if np.any(np.diff(sira) != 1):
+        raise VeriHatasi("Örneklemin içinde eksik gözlem var. Kesintisiz bir dönem seç.")
+    z = x[sira]
+    if np.ptp(z) == 0:
+        raise VeriHatasi("Seri sabit, korelogram hesaplanamaz.")
+    alan = np.flatnonzero(secili)
+    return {**korelogram(z, gecikme), "seri": kolon, "derece": derece, "gozlem": len(z),
+            "ornek_bas": etiketler[sira[0]], "ornek_son": etiketler[sira[-1]],
+            "duzeltilmis": bool(sira[0] != alan[0] or sira[-1] != alan[-1])}
 
 
 def histogram(artik, jb: float, jb_p: float) -> dict:

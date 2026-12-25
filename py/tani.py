@@ -1,4 +1,4 @@
-"""OLS için testadd, testdrop ve forecast. EViews 12 Users Guide II, s. 174–182, 209–211."""
+"""OLS için testadd, testdrop, forecast, Harvey, Glejser ve Chow Forecast. EViews 12 Users Guide II, s. 174–182, 209–211, 218, 242."""
 from __future__ import annotations
 
 import ast
@@ -294,6 +294,91 @@ def _forecast(v, g, spec, dm):
             "gozlem": n, "uretilen": uretilen, "veri": cekirdek.veri_yaniti(g["veri_id"])}
 
 
+def _degisen_varyans(g, spec, dm):
+    """Harvey: log(e²), Glejser: |e| denklemin açıklayıcılarına bağlanır (s. 218)."""
+    m = hesap.kur(dm, spec["y"], spec["x"], sabit=spec["sabit"])
+    e, X, T, k = m["e"], m["X"], m["T"], m["k"]
+    if k < 2:
+        raise VeriHatasi("Bu test için denklemde en az bir açıklayıcı değişken olmalı.")
+    harvey = g["islem"] == "harvey"
+    if harvey and np.any(e == 0):
+        raise VeriHatasi("Artıklardan biri tam sıfır. Logaritması alınamadığı için Harvey testi hesaplanamaz.")
+    y, ad = (np.log(e**2), "LRESID2") if harvey else (abs(e), "ARESID")
+    # Açıklanan kareler toplamının böleni: Harvey'de ψ'(0.5) = π²/2, Glejser'de (1 - 2/π)σ².
+    bolen = math.pi**2/2 if harvey else (1 - 2/math.pi)*m["ssr"]/T
+    r2, ssr = hesap._yardimci_r2(y, X, spec["sabit"])
+    q = k - 1
+    f = (r2/q)/((1 - r2)/(T - k))
+    olcekli = (float(((y - y.mean())**2).sum()) - ssr)/bolen
+    denklem = hesap._regresyon_ozeti(y, X, m["adlar"])
+    denklem["bagimli"] = ad
+    test = hesap._test(g["islem"], "Değişen varyans", "Harvey" if harvey else "Glejser",
+                       "Obs*R-squared", T*r2, stats.chi2.sf(T*r2, q), f"Ki-kare({q})",
+                       "F-statistic", f, stats.f.sf(f, q, T - k), f"F({q}, {T - k})",
+                       ek={"denklem": denklem, "olcekli": {"deger": olcekli, "p": float(stats.chi2.sf(olcekli, q)), "df": q}})
+    return {"testler": [test]}
+
+
+def _chow_ongoru(v, g, spec, dm, orneklem):
+    """Son T2 gözlem dışarıda bırakılarak tahmin edilen denklemle karşılaştırma (s. 242–243)."""
+    import cekirdek
+
+    m = hesap.kur(dm, spec["y"], spec["x"], sabit=spec["sabit"])
+    T, k = m["T"], m["k"]
+    ilk = cekirdek.tam_sayi(g, "nokta", T - max(1, T//5))
+    if not k < ilk < T:
+        raise VeriHatasi(f"Öngörü dönemi {k + 2}. gözlemle son gözlem arasında başlamalı.")
+    if np.linalg.matrix_rank(m["X"][:ilk]) < k:
+        raise VeriHatasi("Bu dönemden önce değişkenlerden biri sabit ya da başkasına bağlı. Öngörüyü daha geç bir dönemde başlat.")
+    satir = dm[[spec["y"], *spec["x"]]].apply(pd.to_numeric, errors="coerce").notna().all(axis=1)
+    idx = dm.index[satir.to_numpy()]
+    etiket = pd.Series(cekirdek.wf_etiketler(v), index=v["df"].index).loc[idx].tolist()
+    _, _, ssr_u = hesap._ols(m["yv"][:ilk], m["X"][:ilk])
+    if ssr_u <= np.finfo(float).eps*float(np.sum(m["yv"]**2)):
+        raise VeriHatasi("Öngörü döneminden önceki gözlemler denkleme tam uyuyor. Dönemi daha geç başlat.")
+    ssr_r, q, df_u, df_r = m["ssr"], T - ilk, ilk - k, T - k
+    fark = max(0.0, ssr_r - ssr_u)
+    f, lr = (fark/q)/(ssr_u/df_u), T*math.log1p(fark/ssr_u)
+    ll_r, ll_u = (-T/2*(1 + math.log(2*math.pi) + math.log(s/T)) for s in (ssr_r, ssr_u))
+    fp, lrp = float(stats.f.sf(f, q, df_u)), float(stats.chi2.sf(lr, q))
+    baslik = "Chow Forecast Test"
+    ozet = [["Test SSR", f_ev(fark), str(q), f_ev(fark/q)], ["Restricted SSR", f_ev(ssr_r), str(df_r), f_ev(ssr_r/df_r)],
+            ["Unrestricted SSR", f_ev(ssr_u), str(df_u), f_ev(ssr_u/df_u)]]
+    bloklar = [
+        {"ust": [baslik, "Equation: " + str(g.get("denklem_adi") or "UNTITLED").upper(), "Specification: " + " ".join(spec["terimler"]).upper(),
+                 f"Test predictions for observations from {etiket[ilk]} to {etiket[-1]}"]},
+        {"tablo": {"bas": ["", "Value", "df", "Probability"], "satir": [["F-statistic", f_ev(f), f"({q}, {df_u})", p_ev(fp)],
+                                                                         ["Likelihood ratio", f_ev(lr), str(q), p_ev(lrp)]]}},
+        {"tablo": {"bas": ["F-test summary:", "Sum of Sq.", "df", "Mean Squares"], "satir": ozet + [ozet[-1]]}},
+        {"tablo": {"bas": ["LR test summary:", "Value", "df"], "satir": [["Restricted LogL", f_ev(ll_r), str(df_r)],
+                                                                          ["Unrestricted LogL", f_ev(ll_u), str(df_u)]]}},
+        {"ust": ["Unrestricted log likelihood adjusts test equation results to account for observations in forecast sample"]}]
+    denklem = hesap._regresyon_ozeti(m["yv"][:ilk], m["X"][:ilk], m["adlar"])
+    simdi = datetime.now()
+    denklem.update(bagimli=spec["y"], sabit=spec["sabit"], kovaryans="ols", orneklem_metin=f"{etiket[0]} {etiket[ilk-1]}",
+                   orneklem=[etiket[0], etiket[ilk-1]], cikarilan=0,
+                   zaman={"tarih": simdi.strftime("%m/%d/%y"), "saat": simdi.strftime("%H:%M")})
+    return {"baslik": baslik, "bloklar": bloklar, "denklem": denklem, "denklem_baslik": "Unrestricted Test Equation", "nokta": ilk,
+            "f": f, "f_p": fp, "f_df": [q, df_u], "lr": lr, "lr_p": lrp, "lr_df": q, "ll": [ll_r, ll_u], "gozlem": T}
+
+
+def _olcekli(g, spec, dm, orneklem):
+    """Standardized Coefficient = b·s(x)/s(y), Elasticity at Means = b·ort(x)/ort(y) (s. 196)."""
+    m = hesap.kur(dm, spec["y"], spec["x"], sabit=spec["sabit"])
+    b, X, y = m["b"], m["X"], m["yv"]
+    sira = list(range(m["k"]))
+    if spec["sabit"] and spec["sabit_sira"] > 0:
+        sira.insert(min(spec["sabit_sira"], m["k"] - 1), sira.pop(0))
+    sd, ort = y.std(ddof=1), y.mean()
+    satir = [[m["adlar"][i].upper(), f_ev(b[i]), "NA" if spec["sabit"] and i == 0 else f_ev(b[i]*X[:, i].std(ddof=1)/sd),
+              f_ev(b[i]*X[:, i].mean()/ort) if ort else "NA"] for i in sira]
+    baslik = "Scaled Coefficients"
+    return {"baslik": baslik, "bloklar": [
+        {"ust": [baslik, datetime.now().strftime("Date: %m/%d/%y   Time: %H:%M"), "Sample: " + orneklem,
+                 f"Included observations: {m['T']}" + (" after adjustments" if m["cikarilan"] else "")]},
+        {"tablo": {"bas": ["Variable", "Coefficient", "Standardized Coefficient", "Elasticity at Means"], "satir": satir}}]}
+
+
 def calistir(v, g):
     import cekirdek
 
@@ -306,4 +391,13 @@ def calistir(v, g):
         return _degisken_testi(v, g, spec, dm, orneklem)
     if g.get("islem") == "forecast":
         return _forecast(v, g, spec, dm)
-    raise VeriHatasi("İşlem tanınmadı. testadd, testdrop veya forecast seç.")
+    if g.get("islem") in ("harvey", "glejser"):
+        try:
+            return _degisen_varyans(g, spec, dm)
+        except (ZeroDivisionError, hesap.TanimsizHata, hesap.TekilHata, np.linalg.LinAlgError):
+            raise VeriHatasi("Yardımcı regresyon bu model için hesaplanamadı.") from None
+    if g.get("islem") == "chowf":
+        return _chow_ongoru(v, g, spec, dm, orneklem)
+    if g.get("islem") == "scaled":
+        return _olcekli(g, spec, dm, orneklem)
+    raise VeriHatasi("İşlem tanınmadı.")

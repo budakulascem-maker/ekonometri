@@ -150,9 +150,13 @@ def veri_kaydet(baytlar: bytes, dosya_adi: str, ad: str, sayfa: str | None = Non
     return veri_yaniti(vid)
 
 
-def tahmin_ek(s: dict, v: dict) -> dict:
+def sirali_mi(v: dict, g: dict) -> bool:
+    return g.get("sirali") is True and not v.get("panel")
+
+
+def tahmin_ek(s: dict, v: dict, sirali: bool = False) -> dict:
     jb = next((t for t in s["testler"] if t["kod"] == "jb" and t["durum"] != "yok"), None)
-    s["korelogram"] = ekstra.korelogram(s["seri"]["artik"], duzeltme=s.get("arma_sayisi", 0)) if s["veri_turu"] == "zaman" and s.get("yontem") != "binary" else None
+    s["korelogram"] = ekstra.korelogram(s["seri"]["artik"], duzeltme=s.get("arma_sayisi", 0)) if (sirali or s["veri_turu"] == "zaman") and s.get("yontem") != "binary" else None
     s["filtreler"], s["toplam"] = v["filtreler"], int(len(v["df"]))
     s["histogram"] = ekstra.histogram(s["seri"]["artik"], jb["deger"], jb["p"]) if jb else None
     s["veri_adi"] = v["ad"]
@@ -247,7 +251,7 @@ def excel_kopyasi(v):
 def denklem_hazirla(v: dict, g: dict, *, arma=False):
     """EViews spesifikasyonu -> (spec, örneklemdeki df, örneklem metni). İfadeler bütün veride hesaplanır."""
     panel_kontrol(v, g.get("spec"), g.get("araclar"), g.get("orneklem"))
-    spec = ifade.spec_ayristir(v["df"], g.get("spec"), arma=arma)
+    spec = ifade.spec_ayristir(v["df"], g.get("spec"), arma=arma or g.get("yontem") == "arch")   # "getiri c" GARCH'ta geçerli
     spec["arac"] = None
     if (g.get("yontem") or "ls") == "tsls":
         spec["arac"] = ifade.arac_ayristir(v["df"], g.get("araclar"))
@@ -273,7 +277,7 @@ def tsls_calistir(v: dict, g: dict, spec: dict, dm):
     z_sabit = a["sabit"] or bool(g.get("arac_sabit", True))
     et = pd.Series(wf_etiketler(v), index=v["df"].index).loc[dm.index].tolist()
     s = yontemler.tsls(dm, spec["y"], spec["x"], a["adlar"], spec["sabit"], spec["sabit_sira"], z_sabit,
-                       g.get("kovaryans") or "ols", veri_turu_bul(v), et)
+                       g.get("kovaryans") or "ols", "zaman" if sirali_mi(v, g) else veri_turu_bul(v), et)
     s["arac_metin"], s["sabit_eklendi"] = a["metin"], z_sabit and not a["sabit"]
     return s
 
@@ -286,8 +290,34 @@ def binary_calistir(v: dict, g: dict, spec: dict, dm):
 
 def arch_calistir(v: dict, g: dict, spec: dict, dm):
     et = pd.Series(wf_etiketler(v), index=v["df"].index).loc[dm.index].tolist()
+    # Dönem sütunu olmayan dosyada gözlemler dosyadaki sırayla alınır (EViews'in tarihsiz workfile'ı).
+    tur = "kesit" if v.get("panel") or v.get("yapi") == "kesit" else "zaman"
     return yontemler.garch(dm, spec["y"], spec["x"], spec["sabit"], spec["sabit_sira"], tam_sayi(g, "arch_q", 1),
-                           tam_sayi(g, "garch_p", 1), veri_turu_bul(v), et)
+                           tam_sayi(g, "garch_p", 1), tur, et)
+
+
+def ls_disi(v: dict, g: dict):
+    """LS dışındaki yöntemin sonucu (katsayı ve kovaryansı _bv'de). Sıradan LS denklemi için None."""
+    yontem = g.get("yontem") or "ls"
+    if yontem == "ls" and g.get("spec") and any(arma.ayir(g["spec"])[1:]):
+        return arma.tahmin(v, g)[0]
+    if g.get("spec") and yontem in ("tsls", "binary", "arch"):
+        spec, dm, _ = denklem_hazirla(v, g)
+        return {"tsls": tsls_calistir, "binary": binary_calistir, "arch": arch_calistir}[yontem](v, g, spec, dm)
+    return None
+
+
+def katsayi_kovaryansi(v: dict, g: dict):
+    """Tahmin tablosundaki sırayla katsayı adları ve kovaryans matrisi (EViews: View/Covariance Matrix)."""
+    s = ls_disi(v, g)
+    if s:
+        return [k["ad"] for k in s["katsayilar"] + s.get("varyans_katsayilar", [])], np.asarray(s["_bv"]["V"]).tolist()
+    spec, dm, _ = denklem_hazirla(v, g)
+    m = hesap.kur(dm, spec["y"], spec["x"], g.get("kovaryans") or "ols", spec["sabit"])
+    sira = list(range(m["k"]))
+    if spec["sabit"] and spec["sabit_sira"] > 0:
+        sira.insert(min(spec["sabit_sira"], m["k"] - 1), sira.pop(0))
+    return [m["adlar"][i] for i in sira], m["V"][np.ix_(sira, sira)].tolist()
 
 
 def resid_yaz(v: dict, dm, spec: dict, artik: list) -> None:
@@ -493,7 +523,7 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         if yontem == "tsls":
             s = tsls_calistir(v, g, spec, dm)
             s.pop("_bv")
-            s = tahmin_ek(s, v)
+            s = tahmin_ek(s, v, sirali_mi(v, g))
             resid_yaz(v, dm, spec, s["seri"]["artik"])
             s.update({"spec": " ".join(spec["terimler"]), "sabit": spec["sabit"], "orneklem_metin": duz,
                       "komut": "tsls " + " ".join(spec["terimler"]) + " @ " + spec["arac"]["metin"],
@@ -502,8 +532,9 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         s = hesap.tahmin(dm, spec["y"], spec["x"], g.get("kovaryans") or "ols", nokta, sabit=spec["sabit"],
                          bg_gecikme=tam_sayi(g, "bg_gecikme", 2), arch_gecikme=tam_sayi(g, "arch_gecikme", 1),
                          reset_terim=tam_sayi(g, "reset_terim", 1), donusum=v["turetilen"],
-                         veri_turu=veri_turu_bul(v), etiket=etiket_sutunu(v, spec), sabit_sira=spec["sabit_sira"])
-        s = tahmin_ek(s, v)
+                         veri_turu=veri_turu_bul(v), etiket=etiket_sutunu(v, spec), sabit_sira=spec["sabit_sira"],
+                         sirali=sirali_mi(v, g))
+        s = tahmin_ek(s, v, sirali_mi(v, g))
         resid_yaz(v, dm, spec, s["seri"]["artik"])
         s.update({"spec": " ".join(spec["terimler"]), "komut": "ls " + " ".join(spec["terimler"]),
                   "sabit": spec["sabit"], "orneklem_metin": duz, "veri": veri_yaniti(g["veri_id"])})
@@ -567,21 +598,36 @@ def _post(yol: str, g: dict, ham: bytes | None, dosya_adi: str | None):
         return (200, veri_yaniti(g["veri_id"]))
     if yol == "/api/wald":
         v = veri_al(g)
-        if (g.get("yontem") or "ls") == "ls" and g.get("spec") and any(arma.ayir(g["spec"])[1:]):
-            bv = arma.tahmin(v, g)[0]["_bv"]
-            return 200, ekstra.wald_bv(bv["b"], bv["V"], bv["df_res"], g.get("kisit") or "", "opg")
-        if g.get("spec") and (g.get("yontem") or "ls") in ("tsls", "binary", "arch"):
-            spec, dm, _ = denklem_hazirla(v, g)
-            fn = {"tsls": tsls_calistir, "binary": binary_calistir, "arch": arch_calistir}[g.get("yontem")]
-            bv = fn(v, g, spec, dm)["_bv"]
-            return (200, ekstra.wald_bv(np.array(bv["b"]), np.array(bv["V"]), bv["df_res"], g.get("kisit") or "",
-                                        g.get("kovaryans") or "ols"))
+        s = ls_disi(v, g)
+        if s:
+            bv, arma_mi = s["_bv"], s.get("yontem") == "arma"
+            return 200, ekstra.wald_bv(np.array(bv["b"]), np.array(bv["V"]), bv["df_res"], g.get("kisit") or "",
+                                       "opg" if arma_mi else g.get("kovaryans") or "ols")
         if g.get("spec"):
             spec, dm, _ = denklem_hazirla(v, g)
             return (200, ekstra.wald(dm, spec["y"], spec["x"], g.get("kovaryans") or "ols",
                                               g.get("kisit") or "", spec["sabit"], spec["sabit_sira"]))
         return (200, ekstra.wald(analiz(v), g.get("y"), g.get("x") or [], g.get("kovaryans") or "ols",
                                           g.get("kisit") or ""))
+    if yol == "/api/kovaryans":
+        v = veri_al(g)
+        ad, V = katsayi_kovaryansi(v, g)
+        return 200, {"adlar": ad, "V": V}
+    if yol == "/api/korelogram":
+        v = veri_al(g)
+        if v.get("panel") or v.get("yapi") == "kesit":
+            raise hesap.VeriHatasi("Korelogram için tek bir zaman serisi aç.")
+        if g.get("spec"):   # denklemin artık kareleri (Guide II, s. 214)
+            s = ls_disi(v, g)
+            if s is None:
+                spec, dm, _ = denklem_hazirla(v, g)
+                s = {"seri": {"artik": hesap.kur(dm, spec["y"], spec["x"], sabit=spec["sabit"])["e"]}}
+            return 200, ekstra.korelogram(np.asarray(s["seri"]["artik"])**2, duzeltme=s.get("arma_sayisi", 0))
+        sonuc = ekstra.seri_korelogram(v["df"], g.get("seri"), wf_etiketler(v), v["maske"], tam_sayi(g, "derece", 0),
+                                       tam_sayi(g, "gecikme", 36))
+        simdi = __import__("datetime").datetime.now()
+        sonuc["zaman"] = {"tarih": simdi.strftime("%m/%d/%y"), "saat": simdi.strftime("%H:%M")}
+        return 200, sonuc
     if yol in ("/api/birimkok", "/api/duraganlik") and veri_al(g).get("panel"):
         raise hesap.VeriHatasi("Birim kök testi için tek bir kesitin zaman serisini aç.")
     if yol == "/api/birimkok":
